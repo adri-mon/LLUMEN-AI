@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LLUMEN AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Montserrat:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f7f7f9;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --icon-bg: #f3f4f6;
+      --icon-border: #d1d5db;
+      --icon-color: #374151;
+      --send-bg: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    }
+    html.dark-mode {
+      --bg: #0f1115;
+      --surface: #181b21;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --border: #2a2f3a;
+      --icon-bg: #1f242e;
+      --icon-border: #374151;
+      --icon-color: #e5e7eb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+    .shell {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 16px 18px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 100vh;
+    }
+    .top-strip {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      padding: 10px 0 6px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-family: "Montserrat", sans-serif;
+      font-size: 1.55rem;
+      font-weight: 500;
+      letter-spacing: 0.36em;
+      padding-left: 0.36em;
+      text-transform: uppercase;
+      text-align: center;
+    }
+    .brand p {
+      margin: 5px 0 0;
+      font-family: "Montserrat", sans-serif;
+      font-size: 0.65rem;
+      letter-spacing: 0.22em;
+      color: var(--muted);
+      text-transform: uppercase;
+      text-align: center;
+    }
+    #theme-toggle {
+      position: fixed;
+      top: 14px;
+      right: 16px;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--icon-border);
+      background: var(--icon-bg);
+      color: var(--icon-color);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+    .action-bar {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+      min-height: 32px;
+    }
+    .action-btn {
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--icon-border);
+      background: var(--icon-bg);
+      color: var(--icon-color);
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .messages {
+      flex: 1;
+      min-height: 420px;
+      max-height: 62vh;
+      overflow-y: auto;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 6px 8px;
+    }
+    .row { display: flex; flex-direction: column; gap: 4px; max-width: 82%; }
+    .row.user { align-self: flex-end; align-items: flex-end; }
+    .row.assistant { align-self: flex-start; align-items: flex-start; }
+    .msg-text {
+      font-size: 0.95rem;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .copy-mini {
+      border: 1px solid var(--icon-border);
+      background: var(--icon-bg);
+      color: var(--icon-color);
+      border-radius: 6px;
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      cursor: pointer;
+    }
+    .deck {
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 12px 14px;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 48px;
+      max-height: 160px;
+      resize: vertical;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--surface);
+      color: var(--text);
+      padding: 10px 14px;
+      font-family: inherit;
+      font-size: 15px;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .attach-label {
+      border: 1px solid var(--icon-border);
+      background: var(--bg);
+      color: var(--text);
+      border-radius: 999px;
+      height: 36px;
+      padding: 0 14px;
+      font-size: 0.85rem;
+      display: inline-flex;
+      align-items: center;
+      cursor: pointer;
+    }
+    .mic-btn {
+      margin-left: auto;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid var(--icon-border);
+      background: var(--icon-bg);
+      color: var(--icon-color);
+      cursor: pointer;
+    }
+    .mic-btn.listening { border-color: #ef4444; color: #ef4444; }
+    .send-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: none;
+      background: var(--send-bg);
+      color: #fff;
+      font-size: 1.15rem;
+      cursor: pointer;
+    }
+    .status { font-size: 0.8rem; color: var(--muted); min-height: 18px; }
+  </style>
+</head>
+<body>
+  <button id="theme-toggle" type="button" aria-label="Toggle dark mode">🌙</button>
+  <div class="shell">
+    <div class="top-strip">
+      <div class="brand">
+        <h1>LLUMEN AI</h1>
+        <p>BUILT BY FUZZYKERNEL</p>
+      </div>
+    </div>
+
+    <div class="action-bar">
+      <button id="share-btn" class="action-btn" type="button">Share</button>
+      <button id="clear-btn" class="action-btn" type="button">Delete</button>
+    </div>
+
+    <div id="messages" class="messages" aria-live="polite"></div>
+
+    <form id="chat-form" class="deck">
+      <textarea id="prompt" placeholder="Ask LLUMEN AI..." maxlength="8000"></textarea>
+      <div class="toolbar">
+        <label class="attach-label" for="file-input">+ PDF / Image</label>
+        <input id="file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif" hidden />
+        <button id="mic-btn" class="mic-btn" type="button" title="Voice input">🎙</button>
+        <button class="send-btn" type="submit" aria-label="Send">↑</button>
+      </div>
+    </form>
+
+    <div id="status" class="status"></div>
+  </div>
+
+  <script>
+    // Set to your deployed Render backend URL in production
+    const BACKEND_URL = window.LLUMEN_BACKEND_URL || "http://127.0.0.1:8000";
+
+    const htmlEl = document.documentElement;
+    const themeBtn = document.getElementById("theme-toggle");
+    const messagesEl = document.getElementById("messages");
+    const formEl = document.getElementById("chat-form");
+    const promptEl = document.getElementById("prompt");
+    const fileInputEl = document.getElementById("file-input");
+    const statusEl = document.getElementById("status");
+    const micBtn = document.getElementById("mic-btn");
+
+    const state = {
+      history: [], // { role, content, reasoning_details? }
+      documentContext: "",
+      pendingImageDataUrl: null,
+    };
+
+    const setTheme = (dark) => {
+      htmlEl.classList.toggle("dark-mode", dark);
+      themeBtn.textContent = dark ? "☀️" : "🌙";
+      try { localStorage.setItem("llumen_theme", dark ? "dark" : "light"); } catch (_) {}
+    };
+    try {
+      setTheme(localStorage.getItem("llumen_theme") === "dark");
+    } catch (_) {
+      setTheme(false);
+    }
+    themeBtn.addEventListener("click", () => setTheme(!htmlEl.classList.contains("dark-mode")));
+
+    const renderMessages = () => {
+      messagesEl.replaceChildren();
+      for (const item of state.history) {
+        const row = document.createElement("div");
+        row.className = `row ${item.role}`;
+
+        const textDiv = document.createElement("div");
+        textDiv.className = "msg-text";
+        textDiv.textContent = item.content; // Safe text node (no innerHTML)
+        row.appendChild(textDiv);
+
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "copy-mini";
+        copyBtn.textContent = "Copy";
+        copyBtn.addEventListener("click", async () => {
+          try { await navigator.clipboard.writeText(item.content); } catch (_) {}
+        });
+        row.appendChild(copyBtn);
+
+        messagesEl.appendChild(row);
+      }
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    };
+
+    document.getElementById("clear-btn").addEventListener("click", () => {
+      state.history = [];
+      state.documentContext = "";
+      state.pendingImageDataUrl = null;
+      statusEl.textContent = "";
+      renderMessages();
+    });
+
+    document.getElementById("share-btn").addEventListener("click", async () => {
+      if (!state.history.length) return;
+      const transcript = state.history.map((m) => `${m.role === "user" ? "You" : "LLUMEN AI"}: ${m.content}`).join("\n\n");
+      try {
+        await navigator.clipboard.writeText(transcript);
+        statusEl.textContent = "Conversation copied.";
+      } catch (_) {
+        statusEl.textContent = "Copy not supported in this browser.";
+      }
+    });
+
+    fileInputEl.addEventListener("change", async () => {
+      const file = fileInputEl.files?.[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("file", file);
+      statusEl.textContent = "Uploading...";
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/attach`, { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Upload failed");
+        if (data.kind === "pdf") state.documentContext = data.document_context || "";
+        if (data.kind === "image") state.pendingImageDataUrl = data.image_data_url || null;
+        statusEl.textContent = data.status || "Attached.";
+      } catch (err) {
+        statusEl.textContent = err.message || "Upload error.";
+      } finally {
+        fileInputEl.value = "";
+      }
+    });
+
+    formEl.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = promptEl.value.trim();
+      if (!text && !state.pendingImageDataUrl) return;
+
+      const userPrompt = text || "Describe and analyze this image.";
+      const imageToSend = state.pendingImageDataUrl;
+      state.pendingImageDataUrl = null;
+      promptEl.value = "";
+
+      state.history.push({ role: "user", content: userPrompt });
+      renderMessages();
+      statusEl.textContent = "Thinking...";
+
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/chat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            message: userPrompt,
+            history: state.history.slice(0, -1),
+            document_context: state.documentContext,
+            image_data_url: imageToSend,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Request failed");
+
+        state.history.push({
+          role: "assistant",
+          content: data.reply || "",
+          reasoning_details: data.reasoning_details ?? null,
+        });
+        statusEl.textContent = state.documentContext ? "PDF context active." : "";
+      } catch (err) {
+        state.history.push({ role: "assistant", content: err.message || "Unable to reach the model right now." });
+        statusEl.textContent = "";
+      }
+      renderMessages();
+    });
+
+    promptEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        formEl.requestSubmit();
+      }
+    });
+
+    // Speech-to-text (fills input only)
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    let rec = null, listening = false;
+    micBtn.addEventListener("click", () => {
+      if (!SR) return alert("Voice-to-text is not supported in this browser.");
+      if (listening && rec) { rec.stop(); return; }
+      rec = new SR();
+      rec.lang = "en-US";
+      rec.interimResults = true;
+      const baseText = promptEl.value.trim();
+      rec.onstart = () => { listening = true; micBtn.classList.add("listening"); };
+      rec.onresult = (ev) => {
+        let out = "";
+        for (let i = 0; i < ev.results.length; i++) out += ev.results[i][0].transcript;
+        promptEl.value = baseText ? `${baseText} ${out.trim()}` : out.trim();
+      };
+      rec.onend = rec.onerror = () => { listening = false; micBtn.classList.remove("listening"); };
+      rec.start();
+    });
+  </script>
+</body>
+</html>
