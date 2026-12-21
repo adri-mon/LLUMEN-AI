@@ -108,7 +108,8 @@
       position: absolute;
       top: calc(100% + 8px);
       left: 0;
-      min-width: 210px;
+      width: 268px;
+      max-width: calc(100vw - 32px);
       padding: 6px;
       border-radius: 12px;
       border: 1px solid var(--border);
@@ -140,6 +141,77 @@
       transition: background 0.15s ease;
     }
     .menu-item:hover {
+      background: var(--surface);
+    }
+    .menu-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 4px 6px;
+    }
+    .menu-section-label {
+      padding: 4px 10px 2px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      max-height: 220px;
+      overflow-y: auto;
+      padding: 0 2px;
+    }
+    .history-empty {
+      padding: 8px 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .history-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      border-radius: 8px;
+    }
+    .history-row.active {
+      background: var(--surface);
+    }
+    .history-open-btn {
+      flex: 1;
+      min-width: 0;
+      padding: 7px 10px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.82rem;
+      text-align: left;
+      cursor: pointer;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .history-open-btn:hover {
+      background: var(--surface);
+    }
+    .history-del-btn {
+      width: 24px;
+      height: 24px;
+      flex-shrink: 0;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      font-size: 0.9rem;
+    }
+    .history-del-btn:hover {
+      color: #ef4444;
       background: var(--surface);
     }
     .action-bar {
@@ -266,6 +338,11 @@
 
     .msg-text p { margin: 0 0 10px; }
     .msg-text p:last-child { margin-bottom: 0; }
+    .msg-text hr {
+      border: none;
+      border-top: 1px solid var(--border);
+      margin: 12px 0;
+    }
     .msg-text h1, .msg-text h2, .msg-text h3 {
       margin: 14px 0 6px;
       line-height: 1.3;
@@ -284,6 +361,34 @@
       padding: 4px 12px;
       border-left: 3px solid var(--icon-border);
       color: var(--muted);
+    }
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      margin: 10px 0;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+    }
+    .msg-text table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    .msg-text th,
+    .msg-text td {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    .msg-text th {
+      font-weight: 600;
+      background: var(--code-header);
+      color: var(--text);
+    }
+    .msg-text tr:last-child td {
+      border-bottom: none;
     }
     .msg-text code.inline-code {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -442,7 +547,8 @@
       width: 100%;
       min-height: 48px;
       max-height: 160px;
-      resize: vertical;
+      overflow-y: auto;
+      resize: none;
       border: 1px solid var(--border);
       border-radius: 12px;
       background: var(--surface);
@@ -450,6 +556,7 @@
       padding: 10px 14px;
       font-family: inherit;
       font-size: 15px;
+      line-height: 1.45;
     }
     .toolbar {
       display: flex;
@@ -534,6 +641,9 @@
             <span id="theme-label">Dark mode</span>
             <span id="theme-icon" aria-hidden="true">🌙</span>
           </button>
+          <div class="menu-divider" role="separator"></div>
+          <div class="menu-section-label">Tab chats (cleared on close)</div>
+          <div id="history-list" class="history-list"></div>
         </div>
       </div>
 
@@ -550,7 +660,7 @@
 
     <form id="chat-form" class="deck">
       <div id="attachment-bar" class="attachment-bar" hidden></div>
-      <textarea id="prompt" placeholder="Ask LLUMEN AI..." maxlength="8000"></textarea>
+      <textarea id="prompt" placeholder="Ask LLUMEN AI..." maxlength="8000" rows="1"></textarea>
       <div class="toolbar">
         <label class="attach-label" for="file-input">+ PDF / Image</label>
         <input id="file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif" hidden />
@@ -577,6 +687,7 @@
   <script>
     // Set to your deployed Render backend URL in production
     const BACKEND_URL = "https://llumen-ai.onrender.com";
+    const SESSION_CHATS_KEY = "llumen_tab_chats_v1";
 
     const COPY_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
     const CHECK_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
@@ -592,6 +703,7 @@
     const themeLabel = document.getElementById("theme-label");
     const themeIcon = document.getElementById("theme-icon");
     const newChatBtn = document.getElementById("new-chat-btn");
+    const historyListEl = document.getElementById("history-list");
     const shareBtn = document.getElementById("share-btn");
     const messagesEl = document.getElementById("messages");
     const attachmentBarEl = document.getElementById("attachment-bar");
@@ -603,6 +715,8 @@
     const micBtn = document.getElementById("mic-btn");
 
     const state = {
+      activeChatId: `chat_${Date.now()}`,
+      chats: [], // { id, title, updatedAt, history }
       history: [], // { role, content, imageDataUrl?, reasoning_details? }
       documentContext: "",
       pdfAttached: false,
@@ -614,6 +728,122 @@
     };
 
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    const autoResizeTextarea = () => {
+      promptEl.style.height = "auto";
+      promptEl.style.height = `${Math.min(promptEl.scrollHeight, 160)}px`;
+    };
+
+    const loadSessionChats = () => {
+      try {
+        const raw = sessionStorage.getItem(SESSION_CHATS_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        return [];
+      }
+    };
+
+    const saveSessionChats = () => {
+      try {
+        sessionStorage.setItem(SESSION_CHATS_KEY, JSON.stringify(state.chats.slice(0, 20)));
+      } catch (_) {}
+    };
+
+    const deriveChatTitle = (history) => {
+      const firstUser = history.find((m) => m.role === "user");
+      if (!firstUser) return "New chat";
+      const clean = String(firstUser.content || "").replace(/\s+/g, " ").trim();
+      return clean.length > 34 ? `${clean.slice(0, 34)}…` : (clean || "New chat");
+    };
+
+    const syncCurrentChatToSession = () => {
+      if (!state.history.length) {
+        state.chats = state.chats.filter((c) => c.id !== state.activeChatId);
+        saveSessionChats();
+        renderHistoryList();
+        return;
+      }
+      const snapshot = state.history.map(({ role, content, imageDataUrl, reasoning_details }) => ({
+        role,
+        content,
+        ...(imageDataUrl ? { imageDataUrl } : {}),
+        ...(reasoning_details !== undefined ? { reasoning_details } : {}),
+      }));
+      const existingIdx = state.chats.findIndex((c) => c.id === state.activeChatId);
+      const entry = {
+        id: state.activeChatId,
+        title: deriveChatTitle(snapshot),
+        updatedAt: Date.now(),
+        history: snapshot,
+      };
+      if (existingIdx >= 0) {
+        state.chats[existingIdx] = entry;
+      } else {
+        state.chats.unshift(entry);
+      }
+      state.chats.sort((a, b) => b.updatedAt - a.updatedAt);
+      saveSessionChats();
+      renderHistoryList();
+    };
+
+    const renderHistoryList = () => {
+      historyListEl.replaceChildren();
+      if (!state.chats.length) {
+        const empty = document.createElement("div");
+        empty.className = "history-empty";
+        empty.textContent = "No chats yet in this tab.";
+        historyListEl.appendChild(empty);
+        return;
+      }
+      for (const chat of state.chats) {
+        const row = document.createElement("div");
+        row.className = `history-row${chat.id === state.activeChatId ? " active" : ""}`;
+
+        const openBtn = document.createElement("button");
+        openBtn.type = "button";
+        openBtn.className = "history-open-btn";
+        openBtn.textContent = chat.title || "New chat";
+        openBtn.title = chat.title || "New chat";
+        openBtn.addEventListener("click", () => {
+          if (state.activeAbort) state.activeAbort.abort();
+          state.activeChatId = chat.id;
+          state.history = Array.isArray(chat.history) ? chat.history.slice() : [];
+          state.documentContext = "";
+          state.pdfAttached = false;
+          state.pdfName = "";
+          state.pendingImageDataUrl = null;
+          state.pendingImageName = "";
+          renderAttachments();
+          renderMessages();
+          renderHistoryList();
+          setMenuOpen(false);
+        });
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "history-del-btn";
+        delBtn.setAttribute("aria-label", `Delete ${chat.title}`);
+        delBtn.title = "Delete chat";
+        delBtn.textContent = "×";
+        delBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          state.chats = state.chats.filter((c) => c.id !== chat.id);
+          saveSessionChats();
+          if (state.activeChatId === chat.id) {
+            state.activeChatId = `chat_${Date.now()}`;
+            state.history = [];
+            renderMessages();
+          }
+          renderHistoryList();
+        });
+
+        row.appendChild(openBtn);
+        row.appendChild(delBtn);
+        historyListEl.appendChild(row);
+      }
+    };
 
     const syncSendButtonState = () => {
       if (state.isGenerating) {
@@ -780,6 +1010,14 @@
       return segments.join("");
     };
 
+    const isTableSeparatorRow = (line) =>
+      /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(line.trim());
+
+    const splitTableRow = (line) => {
+      const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+      return trimmed.split("|").map((cell) => cell.trim());
+    };
+
     const renderMarkdownInto = (container, markdownText) => {
       container.replaceChildren();
       const normalized = String(markdownText || "").replace(/\r\n?/g, "\n");
@@ -793,6 +1031,46 @@
         while (i < lines.length) {
           const line = lines[i];
           if (!line.trim()) { i++; continue; }
+
+          if (/^(-{3,}|\*{3,}|_{3,})\s*$/.test(line.trim())) {
+            container.appendChild(document.createElement("hr"));
+            i++;
+            continue;
+          }
+
+          if (i + 1 < lines.length && line.includes("|") && isTableSeparatorRow(lines[i + 1])) {
+            const headers = splitTableRow(line);
+            const tableWrap = document.createElement("div");
+            tableWrap.className = "table-wrap";
+            const table = document.createElement("table");
+            const thead = document.createElement("thead");
+            const headRow = document.createElement("tr");
+            for (const h of headers) {
+              const th = document.createElement("th");
+              th.innerHTML = formatInlineMarkdown(h);
+              headRow.appendChild(th);
+            }
+            thead.appendChild(headRow);
+            table.appendChild(thead);
+
+            const tbody = document.createElement("tbody");
+            i += 2;
+            while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+              const cells = splitTableRow(lines[i]);
+              const tr = document.createElement("tr");
+              for (let c = 0; c < headers.length; c++) {
+                const td = document.createElement("td");
+                td.innerHTML = formatInlineMarkdown(cells[c] || "");
+                tr.appendChild(td);
+              }
+              tbody.appendChild(tr);
+              i++;
+            }
+            table.appendChild(tbody);
+            tableWrap.appendChild(table);
+            container.appendChild(tableWrap);
+            continue;
+          }
 
           const headingMatch = line.match(/^(#{1,3})\s+(.*)$/);
           if (headingMatch) {
@@ -843,6 +1121,8 @@
           while (
             i < lines.length &&
             lines[i].trim() &&
+            !/^(-{3,}|\*{3,}|_{3,})\s*$/.test(lines[i].trim()) &&
+            !(i + 1 < lines.length && lines[i].includes("|") && isTableSeparatorRow(lines[i + 1])) &&
             !/^(#{1,3})\s+/.test(lines[i]) &&
             !/^>\s?/.test(lines[i]) &&
             !/^[-*]\s+/.test(lines[i]) &&
@@ -1078,6 +1358,8 @@
 
     newChatBtn.addEventListener("click", () => {
       if (state.activeAbort) state.activeAbort.abort();
+      syncCurrentChatToSession();
+      state.activeChatId = `chat_${Date.now()}`;
       state.history = [];
       state.documentContext = "";
       state.pdfAttached = false;
@@ -1086,8 +1368,10 @@
       state.pendingImageName = "";
       renderAttachments();
       promptEl.value = "";
+      autoResizeTextarea();
       statusEl.textContent = "";
       renderMessages();
+      renderHistoryList();
       setMenuOpen(false);
     });
 
@@ -1170,6 +1454,7 @@
       state.pendingImageName = "";
       renderAttachments();
       promptEl.value = "";
+      autoResizeTextarea();
 
       const priorHistory = state.history.map(({ role, content, reasoning_details }) => ({
         role,
@@ -1178,6 +1463,7 @@
       }));
       state.history.push({ role: "user", content: userPrompt, imageDataUrl: imageToSend });
       syncShareVisibility();
+      syncCurrentChatToSession();
       appendUserRow(userPrompt, imageToSend);
 
       const pending = createAssistantPendingRow();
@@ -1260,6 +1546,7 @@
           content: finalDisplay,
           reasoning_details: reasoningDetails,
         });
+        syncCurrentChatToSession();
         statusEl.textContent = (state.pdfAttached || state.documentContext) ? "PDF context active." : "";
       } catch (err) {
         const msg = err?.name === "AbortError"
@@ -1267,6 +1554,7 @@
           : (err?.message || "Unable to reach the model right now.");
         pending.finish(msg);
         state.history.push({ role: "assistant", content: msg, reasoning_details: null });
+        syncCurrentChatToSession();
         statusEl.textContent = "";
       } finally {
         state.isGenerating = false;
@@ -1275,6 +1563,8 @@
         syncShareVisibility();
       }
     });
+
+    promptEl.addEventListener("input", autoResizeTextarea);
 
     promptEl.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) {
@@ -1298,11 +1588,20 @@
         let out = "";
         for (let i = 0; i < ev.results.length; i++) out += ev.results[i][0].transcript;
         promptEl.value = baseText ? `${baseText} ${out.trim()}` : out.trim();
+        autoResizeTextarea();
       };
       rec.onend = rec.onerror = () => { listening = false; micBtn.classList.remove("listening"); };
       rec.start();
     });
 
+    state.chats = loadSessionChats();
+    if (state.chats.length > 0) {
+      state.activeChatId = state.chats[0].id;
+      state.history = Array.isArray(state.chats[0].history) ? state.chats[0].history.slice() : [];
+      renderMessages();
+    }
+    renderHistoryList();
+    autoResizeTextarea();
     syncSendButtonState();
     syncShareVisibility();
   </script>
