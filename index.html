@@ -18,6 +18,7 @@
       --icon-border: #d1d5db;
       --icon-color: #374151;
       --send-bg: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+      --shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
     }
     html.dark-mode {
       --bg: #0f1115;
@@ -28,6 +29,7 @@
       --icon-bg: #1f242e;
       --icon-border: #374151;
       --icon-color: #e5e7eb;
+      --shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
     }
     * { box-sizing: border-box; }
     body {
@@ -71,35 +73,15 @@
       text-transform: uppercase;
       text-align: center;
     }
-    #new-chat-btn {
+    .menu-wrap {
       position: fixed;
-      top: 14px;
+      top: 76px;
       left: 16px;
-      height: 36px;
-      padding: 0 14px;
-      border-radius: 10px;
-      border: 1px solid var(--icon-border);
-      background: var(--icon-bg);
-      color: var(--icon-color);
-      font-family: inherit;
-      font-size: 0.82rem;
-      font-weight: 500;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-      z-index: 10;
+      z-index: 20;
     }
-    #new-chat-btn:hover {
-      border-color: var(--muted);
-    }
-    #theme-toggle {
-      position: fixed;
-      top: 14px;
-      right: 16px;
-      width: 36px;
-      height: 36px;
+    #menu-toggle {
+      width: 38px;
+      height: 38px;
       border-radius: 10px;
       border: 1px solid var(--icon-border);
       background: var(--icon-bg);
@@ -107,7 +89,49 @@
       cursor: pointer;
       display: grid;
       place-items: center;
-      z-index: 10;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    #menu-toggle:hover,
+    #menu-toggle[aria-expanded="true"] {
+      border-color: var(--muted);
+    }
+    .menu-popover {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      min-width: 210px;
+      padding: 6px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .menu-popover[hidden] {
+      display: none;
+    }
+    .menu-item {
+      width: 100%;
+      padding: 9px 12px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+      transition: background 0.15s ease;
+    }
+    .menu-item:hover {
+      background: var(--surface);
     }
     .action-bar {
       display: flex;
@@ -248,8 +272,24 @@
   </style>
 </head>
 <body>
-  <button id="new-chat-btn" type="button" aria-label="Start a new chat">Start a new chat</button>
-  <button id="theme-toggle" type="button" aria-label="Toggle dark mode">🌙</button>
+  <div class="menu-wrap">
+    <button id="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menu-popover">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <line x1="3" y1="6" x2="21" y2="6" />
+        <line x1="3" y1="12" x2="21" y2="12" />
+        <line x1="3" y1="18" x2="21" y2="18" />
+      </svg>
+    </button>
+    <div id="menu-popover" class="menu-popover" role="menu" hidden>
+      <button id="new-chat-btn" class="menu-item" type="button" role="menuitem">
+        <span>Start a new chat</span>
+      </button>
+      <button id="theme-toggle" class="menu-item" type="button" role="menuitem" aria-label="Toggle dark mode">
+        <span id="theme-label">Dark mode</span>
+        <span id="theme-icon" aria-hidden="true">🌙</span>
+      </button>
+    </div>
+  </div>
 
   <div class="shell">
     <div class="top-strip">
@@ -287,7 +327,7 @@
         <button class="send-btn" type="submit" aria-label="Send" title="Send">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M21.4 3.2a1.2 1.2 0 0 1 1.4 1.4L17.9 20.6a1.2 1.2 0 0 1-2.2.2l-3.6-6.9-6.9-3.6a1.2 1.2 0 0 1 .2-2.2L21.4 3.2Z" fill="currentColor" />
-            <path d="M21.6 3.4 11.4 13.6" stroke="var(--send-bg)" stroke-width="2.2" stroke-linecap="round" />
+            <path d="M21.6 3.4 11.4 13.6" stroke="#6366f1" stroke-width="2.2" stroke-linecap="round" />
           </svg>
         </button>
       </div>
@@ -304,7 +344,12 @@
     const CHECK_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
 
     const htmlEl = document.documentElement;
+    const menuWrap = document.querySelector(".menu-wrap");
+    const menuToggle = document.getElementById("menu-toggle");
+    const menuPopover = document.getElementById("menu-popover");
     const themeBtn = document.getElementById("theme-toggle");
+    const themeLabel = document.getElementById("theme-label");
+    const themeIcon = document.getElementById("theme-icon");
     const newChatBtn = document.getElementById("new-chat-btn");
     const shareBtn = document.getElementById("share-btn");
     const messagesEl = document.getElementById("messages");
@@ -319,6 +364,24 @@
       documentContext: "",
       pendingImageDataUrl: null,
     };
+
+    const setMenuOpen = (open) => {
+      menuPopover.hidden = !open;
+      menuToggle.setAttribute("aria-expanded", String(open));
+    };
+
+    menuToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setMenuOpen(menuPopover.hidden);
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!menuWrap.contains(e.target)) setMenuOpen(false);
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    });
 
     const copyTextFallback = async (text) => {
       if (navigator.clipboard && window.isSecureContext) {
@@ -354,7 +417,8 @@
 
     const setTheme = (dark) => {
       htmlEl.classList.toggle("dark-mode", dark);
-      themeBtn.textContent = dark ? "☀️" : "🌙";
+      themeIcon.textContent = dark ? "☀️" : "🌙";
+      themeLabel.textContent = dark ? "Light mode" : "Dark mode";
       try { localStorage.setItem("llumen_theme", dark ? "dark" : "light"); } catch (_) {}
     };
     try {
@@ -362,7 +426,10 @@
     } catch (_) {
       setTheme(false);
     }
-    themeBtn.addEventListener("click", () => setTheme(!htmlEl.classList.contains("dark-mode")));
+    themeBtn.addEventListener("click", () => {
+      setTheme(!htmlEl.classList.contains("dark-mode"));
+      setMenuOpen(false);
+    });
 
     const renderMessages = () => {
       messagesEl.replaceChildren();
@@ -414,6 +481,7 @@
       promptEl.value = "";
       statusEl.textContent = "";
       renderMessages();
+      setMenuOpen(false);
     });
 
     shareBtn.addEventListener("click", async () => {
@@ -435,7 +503,6 @@
             statusEl.textContent = "Share cancelled.";
             return;
           }
-          // Fall through to clipboard copy if Web Share isn't allowed
         }
       }
 
