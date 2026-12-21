@@ -71,6 +71,29 @@
       text-transform: uppercase;
       text-align: center;
     }
+    #new-chat-btn {
+      position: fixed;
+      top: 14px;
+      left: 16px;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 10px;
+      border: 1px solid var(--icon-border);
+      background: var(--icon-bg);
+      color: var(--icon-color);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      z-index: 10;
+    }
+    #new-chat-btn:hover {
+      border-color: var(--muted);
+    }
     #theme-toggle {
       position: fixed;
       top: 14px;
@@ -84,6 +107,7 @@
       cursor: pointer;
       display: grid;
       place-items: center;
+      z-index: 10;
     }
     .action-bar {
       display: flex;
@@ -104,12 +128,11 @@
       place-items: center;
       transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
     }
+    .action-btn[hidden] {
+      display: none;
+    }
     .action-btn:hover {
       border-color: var(--muted);
-    }
-    #clear-btn:hover {
-      color: #ef4444;
-      border-color: #ef4444;
     }
     .messages {
       flex: 1;
@@ -216,7 +239,9 @@
   </style>
 </head>
 <body>
+  <button id="new-chat-btn" type="button" aria-label="Start a new chat">Start a new chat</button>
   <button id="theme-toggle" type="button" aria-label="Toggle dark mode">🌙</button>
+
   <div class="shell">
     <div class="top-strip">
       <div class="brand">
@@ -226,20 +251,11 @@
     </div>
 
     <div class="action-bar">
-      <button id="share-btn" class="action-btn" type="button" aria-label="Share conversation" title="Share">
+      <button id="share-btn" class="action-btn" type="button" aria-label="Share conversation" title="Share" hidden>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>
           <polyline points="16 6 12 2 8 6"/>
           <line x1="12" y1="2" x2="12" y2="15"/>
-        </svg>
-      </button>
-      <button id="clear-btn" class="action-btn" type="button" aria-label="Delete conversation" title="Delete">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polyline points="3 6 5 6 21 6"/>
-          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
-          <path d="M10 11v6"/>
-          <path d="M14 11v6"/>
-          <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
         </svg>
       </button>
     </div>
@@ -268,6 +284,8 @@
 
     const htmlEl = document.documentElement;
     const themeBtn = document.getElementById("theme-toggle");
+    const newChatBtn = document.getElementById("new-chat-btn");
+    const shareBtn = document.getElementById("share-btn");
     const messagesEl = document.getElementById("messages");
     const formEl = document.getElementById("chat-form");
     const promptEl = document.getElementById("prompt");
@@ -279,6 +297,38 @@
       history: [], // { role, content, reasoning_details? }
       documentContext: "",
       pendingImageDataUrl: null,
+    };
+
+    const copyTextFallback = async (text) => {
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch (_) {
+          // Fall through to execCommand fallback
+        }
+      }
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-9999px";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, ta.value.length);
+      let ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch (_) {
+        ok = false;
+      }
+      document.body.removeChild(ta);
+      return ok;
+    };
+
+    const syncShareVisibility = () => {
+      shareBtn.hidden = state.history.length === 0;
     };
 
     const setTheme = (dark) => {
@@ -304,7 +354,6 @@
         textDiv.textContent = item.content; // Safe text node (no innerHTML)
         row.appendChild(textDiv);
 
-        // Show copy icon button after each assistant answer
         if (item.role === "assistant") {
           const copyBtn = document.createElement("button");
           copyBtn.type = "button";
@@ -314,8 +363,8 @@
           copyBtn.innerHTML = COPY_ICON_SVG;
 
           copyBtn.addEventListener("click", async () => {
-            try {
-              await navigator.clipboard.writeText(item.content);
+            const ok = await copyTextFallback(item.content);
+            if (ok) {
               copyBtn.classList.add("copied");
               copyBtn.innerHTML = CHECK_ICON_SVG;
               copyBtn.title = "Copied!";
@@ -324,7 +373,7 @@
                 copyBtn.innerHTML = COPY_ICON_SVG;
                 copyBtn.title = "Copy";
               }, 1600);
-            } catch (_) {
+            } else {
               statusEl.textContent = "Copy not supported in this browser.";
             }
           });
@@ -334,25 +383,45 @@
         messagesEl.appendChild(row);
       }
       messagesEl.scrollTop = messagesEl.scrollHeight;
+      syncShareVisibility();
     };
 
-    document.getElementById("clear-btn").addEventListener("click", () => {
+    newChatBtn.addEventListener("click", () => {
       state.history = [];
       state.documentContext = "";
       state.pendingImageDataUrl = null;
+      promptEl.value = "";
       statusEl.textContent = "";
       renderMessages();
     });
 
-    document.getElementById("share-btn").addEventListener("click", async () => {
+    shareBtn.addEventListener("click", async () => {
       if (!state.history.length) return;
-      const transcript = state.history.map((m) => `${m.role === "user" ? "You" : "LLUMEN AI"}: ${m.content}`).join("\n\n");
-      try {
-        await navigator.clipboard.writeText(transcript);
-        statusEl.textContent = "Conversation copied.";
-      } catch (_) {
-        statusEl.textContent = "Copy not supported in this browser.";
+      const transcript = state.history
+        .map((m) => `${m.role === "user" ? "You" : "LLUMEN AI"}: ${m.content}`)
+        .join("\n\n");
+
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: "LLUMEN AI Conversation",
+            text: transcript,
+          });
+          statusEl.textContent = "Conversation shared.";
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") {
+            statusEl.textContent = "Share cancelled.";
+            return;
+          }
+          // Fall through to clipboard copy if Web Share isn't allowed
+        }
       }
+
+      const copied = await copyTextFallback(transcript);
+      statusEl.textContent = copied
+        ? "Conversation copied to clipboard."
+        : "Unable to share or copy in this browser.";
     });
 
     fileInputEl.addEventListener("change", async () => {
@@ -442,6 +511,8 @@
       rec.onend = rec.onerror = () => { listening = false; micBtn.classList.remove("listening"); };
       rec.start();
     });
+
+    syncShareVisibility();
   </script>
 </body>
 </html>
