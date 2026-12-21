@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LLUMEN AI</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Montserrat:wght@300;400;500&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="[https://fonts.googleapis.com](https://fonts.googleapis.com)" />
+  <link rel="preconnect" href="[https://fonts.gstatic.com](https://fonts.gstatic.com)" crossorigin />
+  <link href="[https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Montserrat:wght@300;400;500&display=swap](https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Montserrat:wght@300;400;500&display=swap)" rel="stylesheet" />
   <style>
     :root {
       --bg: #ffffff;
@@ -19,6 +19,9 @@
       --icon-color: #374151;
       --send-bg: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
       --shadow: 0 10px 25px rgba(0, 0, 0, 0.12);
+      --code-bg: #f1f5f9;
+      --code-header: #e2e8f0;
+      --code-text: #0f172a;
     }
     html.dark-mode {
       --bg: #0f1115;
@@ -30,6 +33,9 @@
       --icon-border: #374151;
       --icon-color: #e5e7eb;
       --shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      --code-bg: #141820;
+      --code-header: #1d2330;
+      --code-text: #e2e8f0;
     }
     * { box-sizing: border-box; }
     body {
@@ -171,13 +177,100 @@
     }
     .row { display: flex; flex-direction: column; gap: 6px; max-width: 82%; }
     .row.user { align-self: flex-end; align-items: flex-end; }
-    .row.assistant { align-self: flex-start; align-items: flex-start; }
+    .row.assistant { align-self: flex-start; align-items: flex-start; width: 100%; }
     .msg-text {
       font-size: 0.95rem;
-      line-height: 1.55;
-      white-space: pre-wrap;
+      line-height: 1.6;
       overflow-wrap: anywhere;
       word-break: break-word;
+      max-width: 100%;
+    }
+    .row.user .msg-text {
+      white-space: pre-wrap;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 14px;
+    }
+    .msg-text p { margin: 0 0 10px; }
+    .msg-text p:last-child { margin-bottom: 0; }
+    .msg-text h1, .msg-text h2, .msg-text h3 {
+      margin: 14px 0 6px;
+      line-height: 1.3;
+      font-weight: 600;
+    }
+    .msg-text h1 { font-size: 1.25rem; }
+    .msg-text h2 { font-size: 1.1rem; }
+    .msg-text h3 { font-size: 1rem; }
+    .msg-text ul, .msg-text ol {
+      margin: 6px 0 10px;
+      padding-left: 22px;
+    }
+    .msg-text li { margin: 4px 0; }
+    .msg-text blockquote {
+      margin: 8px 0;
+      padding: 4px 12px;
+      border-left: 3px solid var(--icon-border);
+      color: var(--muted);
+    }
+    .msg-text code.inline-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.86em;
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 2px 6px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    .code-block {
+      margin: 10px 0;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--code-bg);
+      max-width: 100%;
+    }
+    .code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px;
+      background: var(--code-header);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .code-copy-btn {
+      border: 1px solid var(--icon-border);
+      background: var(--icon-bg);
+      color: var(--icon-color);
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 0.74rem;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .code-copy-btn.copied {
+      color: #10b981;
+      border-color: #10b981;
+    }
+    .code-block pre {
+      margin: 0;
+      padding: 12px 14px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.86rem;
+      line-height: 1.55;
+      color: var(--code-text);
+    }
+    .msg-text a {
+      color: #6366f1;
+      text-decoration: underline;
+      text-underline-offset: 2px;
     }
     .copy-mini {
       width: 28px;
@@ -365,6 +458,165 @@
       pendingImageDataUrl: null,
     };
 
+    const escapeHtml = (str) =>
+      str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+
+    const formatInlineMarkdown = (rawLine) => {
+      const codeTokens = [];
+      let text = rawLine.replace(/`([^`\n]+)`/g, (_, code) => {
+        const idx = codeTokens.length;
+        codeTokens.push(`<code class="inline-code">${escapeHtml(code)}</code>`);
+        return `\u0000CODE${idx}\u0000`;
+      });
+
+      text = escapeHtml(text);
+
+      text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => {
+        return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+      });
+      text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      text = text.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+
+      return text.replace(/\u0000CODE(\d+)\u0000/g, (_, i) => codeTokens[Number(i)] || "");
+    };
+
+    const renderMarkdownInto = (container, markdownText) => {
+      container.replaceChildren();
+      const normalized = String(markdownText || "").replace(/\r\n?/g, "\n");
+      const fenceRegex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
+      let lastIndex = 0;
+      let match;
+
+      const appendTextBlocks = (chunk) => {
+        const lines = chunk.split("\n");
+        let i = 0;
+        while (i < lines.length) {
+          const line = lines[i];
+          if (!line.trim()) {
+            i++;
+            continue;
+          }
+
+          const headingMatch = line.match(/^(#{1,3})\s+(.*)$/);
+          if (headingMatch) {
+            const level = headingMatch[1].length;
+            const h = document.createElement(`h${level}`);
+            h.innerHTML = formatInlineMarkdown(headingMatch[2]);
+            container.appendChild(h);
+            i++;
+            continue;
+          }
+
+          if (/^>\s?/.test(line)) {
+            const quoteLines = [];
+            while (i < lines.length && /^>\s?/.test(lines[i])) {
+              quoteLines.push(lines[i].replace(/^>\s?/, ""));
+              i++;
+            }
+            const bq = document.createElement("blockquote");
+            bq.innerHTML = quoteLines.map(formatInlineMarkdown).join("<br>");
+            container.appendChild(bq);
+            continue;
+          }
+
+          if (/^[-*]\s+/.test(line)) {
+            const ul = document.createElement("ul");
+            while (i < lines.length && /^[-*]\s+/.test(lines[i])) {
+              const li = document.createElement("li");
+              li.innerHTML = formatInlineMarkdown(lines[i].replace(/^[-*]\s+/, ""));
+              ul.appendChild(li);
+              i++;
+            }
+            container.appendChild(ul);
+            continue;
+          }
+
+          if (/^\d+\.\s+/.test(line)) {
+            const ol = document.createElement("ol");
+            while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
+              const li = document.createElement("li");
+              li.innerHTML = formatInlineMarkdown(lines[i].replace(/^\d+\.\s+/, ""));
+              ol.appendChild(li);
+              i++;
+            }
+            container.appendChild(ol);
+            continue;
+          }
+
+          const paraLines = [];
+          while (
+            i < lines.length &&
+            lines[i].trim() &&
+            !/^(#{1,3})\s+/.test(lines[i]) &&
+            !/^>\s?/.test(lines[i]) &&
+            !/^[-*]\s+/.test(lines[i]) &&
+            !/^\d+\.\s+/.test(lines[i])
+          ) {
+            paraLines.push(lines[i]);
+            i++;
+          }
+          const p = document.createElement("p");
+          p.innerHTML = paraLines.map(formatInlineMarkdown).join("<br>");
+          container.appendChild(p);
+        }
+      };
+
+      while ((match = fenceRegex.exec(normalized)) !== null) {
+        if (match.index > lastIndex) {
+          appendTextBlocks(normalized.slice(lastIndex, match.index));
+        }
+        const lang = (match[1] || "code").trim();
+        const codeContent = match[2].replace(/\n$/, "");
+
+        const block = document.createElement("div");
+        block.className = "code-block";
+
+        const header = document.createElement("div");
+        header.className = "code-header";
+
+        const langSpan = document.createElement("span");
+        langSpan.textContent = lang;
+        header.appendChild(langSpan);
+
+        const copyCodeBtn = document.createElement("button");
+        copyCodeBtn.type = "button";
+        copyCodeBtn.className = "code-copy-btn";
+        copyCodeBtn.innerHTML = `${COPY_ICON_SVG}<span>Copy</span>`;
+        copyCodeBtn.addEventListener("click", async () => {
+          const ok = await copyTextFallback(codeContent);
+          if (ok) {
+            copyCodeBtn.classList.add("copied");
+            copyCodeBtn.innerHTML = `${CHECK_ICON_SVG}<span>Copied</span>`;
+            setTimeout(() => {
+              copyCodeBtn.classList.remove("copied");
+              copyCodeBtn.innerHTML = `${COPY_ICON_SVG}<span>Copy</span>`;
+            }, 1600);
+          }
+        });
+        header.appendChild(copyCodeBtn);
+
+        const pre = document.createElement("pre");
+        const codeEl = document.createElement("code");
+        codeEl.textContent = codeContent;
+        pre.appendChild(codeEl);
+
+        block.appendChild(header);
+        block.appendChild(pre);
+        container.appendChild(block);
+
+        lastIndex = fenceRegex.lastIndex;
+      }
+
+      if (lastIndex < normalized.length) {
+        appendTextBlocks(normalized.slice(lastIndex));
+      }
+    };
+
     const setMenuOpen = (open) => {
       menuPopover.hidden = !open;
       menuToggle.setAttribute("aria-expanded", String(open));
@@ -439,7 +691,11 @@
 
         const textDiv = document.createElement("div");
         textDiv.className = "msg-text";
-        textDiv.textContent = item.content; // Safe text node (no innerHTML)
+        if (item.role === "assistant") {
+          renderMarkdownInto(textDiv, item.content);
+        } else {
+          textDiv.textContent = item.content;
+        }
         row.appendChild(textDiv);
 
         if (item.role === "assistant") {
