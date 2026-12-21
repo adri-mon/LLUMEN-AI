@@ -540,21 +540,37 @@
         .replace(/'/g, "&#39;");
 
     const formatInlineMarkdown = (rawLine) => {
-      const codeTokens = [];
-      let text = rawLine.replace(/`([^`\n]+)`/g, (_, code) => {
-        const idx = codeTokens.length;
-        codeTokens.push(`<code class="inline-code">${escapeHtml(code)}</code>`);
-        return `\u0000CODE${idx}\u0000`;
+      const tokens = [];
+      const stash = (html) => {
+        const idx = tokens.length;
+        tokens.push(html);
+        return `\u0000TOK${idx}\u0000`;
+      };
+
+      // 1. Inline code first
+      let text = rawLine.replace(/`([^`\n]+)`/g, (_, code) =>
+        stash(`<code class="inline-code">${escapeHtml(code)}</code>`)
+      );
+
+      // 2. Markdown links: [label](https://... or http://...)
+      text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => {
+        const safeUrl = escapeHtml(url);
+        return stash(`<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`);
       });
 
-      text = escapeHtml(text);
-      text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => {
-        return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+      // 3. Bare URLs: https://... or http://...
+      text = text.replace(/\b(https?:\/\/[^\s<]+[^\s<.,:;"')\]!?])/g, (url) => {
+        const safeUrl = escapeHtml(url);
+        return stash(`<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeUrl}</a>`);
       });
+
+      // 4. Escape remaining plain text, then apply bold/italic
+      text = escapeHtml(text);
       text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
       text = text.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
 
-      return text.replace(/\u0000CODE(\d+)\u0000/g, (_, i) => codeTokens[Number(i)] || "");
+      // 5. Restore stashed HTML tokens
+      return text.replace(/\u0000TOK(\d+)\u0000/g, (_, i) => tokens[Number(i)] || "");
     };
 
     const renderMarkdownInto = (container, markdownText) => {
@@ -811,7 +827,6 @@
       return {
         row,
         setPartial(text) {
-          // Shrink skeleton once partial text starts arriving
           stack.classList.add("compact");
           renderMarkdownInto(textDiv, text);
           messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -976,7 +991,6 @@
           fullReply = data.reply || "";
           reasoningDetails = data.reasoning_details ?? null;
 
-          // Progressive chunk reveal so the full answer isn't dumped at once
           const tokens = fullReply.match(/\S+\s*/g) || [];
           let revealed = "";
           const chunkSize = tokens.length > 180 ? 6 : 3;
