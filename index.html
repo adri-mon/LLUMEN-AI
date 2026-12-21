@@ -335,6 +335,7 @@
       color: #6366f1;
       text-decoration: underline;
       text-underline-offset: 2px;
+      cursor: pointer;
     }
     .copy-mini {
       width: 28px;
@@ -539,38 +540,65 @@
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
 
+    const sanitizeHttpUrl = (rawUrl) => {
+      const trimmed = String(rawUrl || "").trim();
+      const cleaned = trimmed.replace(/[.,;:!?)\]]+$/, "");
+      if (/^https?:\/\/[^\s<>"']+/i.test(cleaned)) return cleaned;
+      return null;
+    };
+
     const formatInlineMarkdown = (rawLine) => {
-      const tokens = [];
-      const stash = (html) => {
-        const idx = tokens.length;
-        tokens.push(html);
-        return `\u0000TOK${idx}\u0000`;
+      const segments = [];
+      const codePattern = /`([^`\n]+)`/g;
+      let cursor = 0;
+      let match;
+
+      const linkifyPlain = (part) => {
+        const linkPattern = /(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))|(https?:\/\/[^\s<>"']+)/g;
+        let out = "";
+        let last = 0;
+        let m;
+        while ((m = linkPattern.exec(part)) !== null) {
+          if (m.index > last) {
+            const plain = escapeHtml(part.slice(last, m.index))
+              .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+              .replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+            out += plain;
+          }
+          if (m[1]) {
+            const safeHref = sanitizeHttpUrl(m[3]);
+            if (safeHref) {
+              out += `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m[2])}</a>`;
+            } else {
+              out += escapeHtml(m[1]);
+            }
+          } else {
+            const fullMatch = m[4];
+            const safeHref = sanitizeHttpUrl(fullMatch);
+            if (safeHref) {
+              const trailing = fullMatch.slice(safeHref.length);
+              out += `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(safeHref)}</a>${escapeHtml(trailing)}`;
+            } else {
+              out += escapeHtml(fullMatch);
+            }
+          }
+          last = m.index + m[0].length;
+        }
+        if (last < part.length) {
+          out += escapeHtml(part.slice(last))
+            .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+            .replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+        }
+        return out;
       };
 
-      // 1. Inline code first
-      let text = rawLine.replace(/`([^`\n]+)`/g, (_, code) =>
-        stash(`<code class="inline-code">${escapeHtml(code)}</code>`)
-      );
-
-      // 2. Markdown links: [label](https://... or http://...)
-      text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => {
-        const safeUrl = escapeHtml(url);
-        return stash(`<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`);
-      });
-
-      // 3. Bare URLs: https://... or http://...
-      text = text.replace(/\b(https?:\/\/[^\s<]+[^\s<.,:;"')\]!?])/g, (url) => {
-        const safeUrl = escapeHtml(url);
-        return stash(`<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeUrl}</a>`);
-      });
-
-      // 4. Escape remaining plain text, then apply bold/italic
-      text = escapeHtml(text);
-      text = text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-      text = text.replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
-
-      // 5. Restore stashed HTML tokens
-      return text.replace(/\u0000TOK(\d+)\u0000/g, (_, i) => tokens[Number(i)] || "");
+      while ((match = codePattern.exec(rawLine)) !== null) {
+        if (match.index > cursor) segments.push(linkifyPlain(rawLine.slice(cursor, match.index)));
+        segments.push(`<code class="inline-code">${escapeHtml(match[1])}</code>`);
+        cursor = match.index + match[0].length;
+      }
+      if (cursor < rawLine.length) segments.push(linkifyPlain(rawLine.slice(cursor)));
+      return segments.join("");
     };
 
     const renderMarkdownInto = (container, markdownText) => {
