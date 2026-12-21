@@ -164,7 +164,7 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
         request_body: dict[str, Any] = {"model": model_name, "messages": messages + [{"role": "user", "content": user_content}]}
     else:
         user_content = payload.message.strip()
-        model_name = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+        model_name = "nvidia/nemotron-3.5-super-vl:free"
         request_body = {
             "model": model_name,
             "messages": messages + [{"role": "user", "content": user_content}],
