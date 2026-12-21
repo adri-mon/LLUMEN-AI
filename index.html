@@ -542,8 +542,8 @@
 
     const sanitizeHttpUrl = (rawUrl) => {
       const trimmed = String(rawUrl || "").trim();
-      const cleaned = trimmed.replace(/[.,;:!?)\]]+$/, "");
-      if (/^https?:\/\/[^\s<>"']+/i.test(cleaned)) return cleaned;
+      const cleaned = trimmed.replace(/^[*]+|[*.,;:!?)\]]+$/g, "");
+      if (/^https?:\/\/[^\s<>"'*]+/i.test(cleaned)) return cleaned;
       return null;
     };
 
@@ -553,41 +553,46 @@
       let cursor = 0;
       let match;
 
+      const formatEmphasis = (text) =>
+        escapeHtml(text)
+          .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+          .replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+
       const linkifyPlain = (part) => {
-        const linkPattern = /(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))|(https?:\/\/[^\s<>"']+)/g;
+        const linkPattern = /(\*{0,2}\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)\*{0,2})|(\*{0,2}https?:\/\/[^\s<>"']+\*{0,2})/g;
         let out = "";
         let last = 0;
         let m;
         while ((m = linkPattern.exec(part)) !== null) {
           if (m.index > last) {
-            const plain = escapeHtml(part.slice(last, m.index))
-              .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-              .replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
-            out += plain;
+            out += formatEmphasis(part.slice(last, m.index));
           }
           if (m[1]) {
+            const wrappedBold = m[1].startsWith("**") && m[1].endsWith("**");
             const safeHref = sanitizeHttpUrl(m[3]);
             if (safeHref) {
-              out += `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m[2])}</a>`;
+              const anchor = `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m[2].replace(/^\*+|\*+$/g, ""))}</a>`;
+              out += wrappedBold ? `<strong>${anchor}</strong>` : anchor;
             } else {
-              out += escapeHtml(m[1]);
+              out += formatEmphasis(m[1]);
             }
           } else {
             const fullMatch = m[4];
-            const safeHref = sanitizeHttpUrl(fullMatch);
+            const wrappedBold = fullMatch.startsWith("**") && fullMatch.endsWith("**");
+            const bareUrl = fullMatch.replace(/^\*+|\*+$/g, "");
+            const safeHref = sanitizeHttpUrl(bareUrl);
             if (safeHref) {
-              const trailing = fullMatch.slice(safeHref.length);
-              out += `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(safeHref)}</a>${escapeHtml(trailing)}`;
+              const trailing = bareUrl.slice(safeHref.length);
+              const anchor = `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer">${escapeHtml(safeHref)}</a>${escapeHtml(trailing)}`;
+              out += wrappedBold ? `<strong>${anchor}</strong>` : anchor;
             } else {
-              out += escapeHtml(fullMatch);
+              out += formatEmphasis(fullMatch);
             }
           }
           last = m.index + m[0].length;
         }
         if (last < part.length) {
-          out += escapeHtml(part.slice(last))
-            .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-            .replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+          out += formatEmphasis(part.slice(last));
         }
         return out;
       };
