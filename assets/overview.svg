@@ -1,1 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="190" viewBox="0 0 820 190" role="img" aria-label="Live repo card for adri-mon/LLUMEN-AI">
+  <rect x="1" y="1" width="818" height="188" rx="12" fill="#0F141A" stroke="#26303D" stroke-width="1.5"/>
+  <text x="28" y="42" fill="#E6EDF3" font-family="Inter, system-ui, sans-serif" font-size="18" font-weight="700">adri-mon/LLUMEN-AI</text>
+  <rect x="688" y="22" width="104" height="26" rx="13" fill="#132A1C" stroke="#2EA043"/>
+  <text x="740" y="40" text-anchor="middle" fill="#3FB950" font-family="JetBrains Mono, monospace" font-size="12">LIVE SYNC</text>
 
+  <g font-family="JetBrains Mono, monospace">
+    <text x="28" y="96" fill="#8B949E" font-size="12">STARS</text>
+    <text x="28" y="126" fill="#E6EDF3" font-size="24" font-weight="700">0</text>
+
+    <text x="210" y="96" fill="#8B949E" font-size="12">FORKS</text>
+    <text x="210" y="126" fill="#E6EDF3" font-size="24" font-weight="700">0</text>
+
+    <text x="392" y="96" fill="#8B949E" font-size="12">OPEN ISSUES</text>
+    <text x="392" y="126" fill="#E6EDF3" font-size="24" font-weight="700">0</text>
+
+    <text x="595" y="96" fill="#8B949E" font-size="12">PRIMARY</text>
+    <text x="595" y="126" fill="#3FB950" font-size="20" font-weight="700">HTML</text>
+  </g>
+
+  <text x="28" y="166" fill="#8B949E" font-family="JetBrains Mono, monospace" font-size="12">Updated 2026-12-21 18:07 UTC via GitHub Actions</text>
+</svg>
