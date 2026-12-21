@@ -394,12 +394,25 @@
       font-size: 0.8rem;
       max-width: 100%;
     }
+    .attachment-chip.pdf {
+      border-color: rgba(239, 68, 68, 0.45);
+    }
     .attachment-thumb {
       width: 20px;
       height: 20px;
       border-radius: 4px;
       object-fit: cover;
       border: 1px solid var(--border);
+    }
+    .attachment-doc-icon {
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      display: grid;
+      place-items: center;
+      background: rgba(239, 68, 68, 0.14);
+      color: #ef4444;
+      flex-shrink: 0;
     }
     .attachment-kind {
       font-size: 0.68rem;
@@ -569,6 +582,7 @@
     const CHECK_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
     const SEND_ICON_SVG = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21.4 3.2a1.2 1.2 0 0 1 1.4 1.4L17.9 20.6a1.2 1.2 0 0 1-2.2.2l-3.6-6.9-6.9-3.6a1.2 1.2 0 0 1 .2-2.2L21.4 3.2Z" fill="currentColor" /><path d="M21.6 3.4 11.4 13.6" stroke="#6366f1" stroke-width="2.2" stroke-linecap="round" /></svg>`;
     const STOP_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" /></svg>`;
+    const PDF_ICON_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
 
     const htmlEl = document.documentElement;
     const menuWrap = document.querySelector(".menu-wrap");
@@ -591,6 +605,7 @@
     const state = {
       history: [], // { role, content, imageDataUrl?, reasoning_details? }
       documentContext: "",
+      pdfAttached: false,
       pdfName: "",
       pendingImageDataUrl: null,
       pendingImageName: "",
@@ -620,13 +635,14 @@
       attachmentBarEl.replaceChildren();
       const chips = [];
 
-      if (state.documentContext) {
+      if (state.pdfAttached || state.documentContext) {
         chips.push({
           kind: "PDF",
           name: state.pdfName || "Attached PDF",
           imageDataUrl: null,
           onRemove: () => {
             state.documentContext = "";
+            state.pdfAttached = false;
             state.pdfName = "";
             statusEl.textContent = "";
             renderAttachments();
@@ -651,7 +667,7 @@
       attachmentBarEl.hidden = chips.length === 0;
       for (const c of chips) {
         const chip = document.createElement("div");
-        chip.className = "attachment-chip";
+        chip.className = c.kind === "PDF" ? "attachment-chip pdf" : "attachment-chip";
 
         if (c.imageDataUrl) {
           const thumb = document.createElement("img");
@@ -659,6 +675,11 @@
           thumb.src = c.imageDataUrl;
           thumb.alt = c.name;
           chip.appendChild(thumb);
+        } else if (c.kind === "PDF") {
+          const docIcon = document.createElement("span");
+          docIcon.className = "attachment-doc-icon";
+          docIcon.innerHTML = PDF_ICON_SVG;
+          chip.appendChild(docIcon);
         }
 
         const kind = document.createElement("span");
@@ -1059,6 +1080,7 @@
       if (state.activeAbort) state.activeAbort.abort();
       state.history = [];
       state.documentContext = "";
+      state.pdfAttached = false;
       state.pdfName = "";
       state.pendingImageDataUrl = null;
       state.pendingImageName = "";
@@ -1101,13 +1123,25 @@
         const res = await fetch(`${BACKEND_URL}/api/attach`, { method: "POST", body: fd });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || "Upload failed");
-        if (data.kind === "pdf") {
-          state.documentContext = data.document_context || "";
-          state.pdfName = file.name;
+
+        const kind = String(data.kind || "").toLowerCase();
+        const isPdf = kind === "pdf" || file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+        const isImage = kind === "image" || Boolean(data.image_data_url) || file.type.startsWith("image/");
+
+        if (isPdf) {
+          state.documentContext =
+            data.document_context ||
+            data.text ||
+            data.context ||
+            data.extracted_text ||
+            data.content ||
+            state.documentContext;
+          state.pdfAttached = true;
+          state.pdfName = data.filename || data.name || file.name;
         }
-        if (data.kind === "image") {
-          state.pendingImageDataUrl = data.image_data_url || null;
-          state.pendingImageName = file.name;
+        if (isImage && data.image_data_url) {
+          state.pendingImageDataUrl = data.image_data_url;
+          state.pendingImageName = data.filename || data.name || file.name;
         }
         renderAttachments();
         statusEl.textContent = data.status || "Attached.";
@@ -1226,7 +1260,7 @@
           content: finalDisplay,
           reasoning_details: reasoningDetails,
         });
-        statusEl.textContent = state.documentContext ? "PDF context active." : "";
+        statusEl.textContent = (state.pdfAttached || state.documentContext) ? "PDF context active." : "";
       } catch (err) {
         const msg = err?.name === "AbortError"
           ? (fullReply ? `${fullReply}\n\n*(Stopped)*` : "Generation stopped.")
