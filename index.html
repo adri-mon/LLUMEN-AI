@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LLUMEN AI</title>
-  <link rel="preconnect" href="[https://fonts.googleapis.com](https://fonts.googleapis.com)" />
-  <link rel="preconnect" href="[https://fonts.gstatic.com](https://fonts.gstatic.com)" crossorigin />
-  <link href="[https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Montserrat:wght@300;400;500&display=swap](https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Montserrat:wght@300;400;500&display=swap)" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Montserrat:wght@300;400;500&display=swap" rel="stylesheet" />
   <style>
     :root {
       --bg: #ffffff;
@@ -22,6 +22,8 @@
       --code-bg: #f1f5f9;
       --code-header: #e2e8f0;
       --code-text: #0f172a;
+      --skel-base: #e5e7eb;
+      --skel-shine: #f9fafb;
     }
     html.dark-mode {
       --bg: #0f1115;
@@ -36,6 +38,8 @@
       --code-bg: #141820;
       --code-header: #1d2330;
       --code-text: #e2e8f0;
+      --skel-base: #232834;
+      --skel-shine: #32394a;
     }
     * { box-sizing: border-box; }
     body {
@@ -192,6 +196,66 @@
       border-radius: 14px;
       padding: 10px 14px;
     }
+
+    /* Thinking label + skeleton loader */
+    .thinking-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+      max-width: 560px;
+      transition: opacity 0.2s ease, max-height 0.25s ease;
+      overflow: hidden;
+    }
+    .thinking-label {
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--muted);
+      letter-spacing: 0.02em;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .thinking-dots::after {
+      content: "";
+      animation: dots 1.2s steps(4, end) infinite;
+    }
+    @keyframes dots {
+      0% { content: ""; }
+      25% { content: "."; }
+      50% { content: ".."; }
+      75% { content: "..."; }
+    }
+    .skeleton-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+    }
+    .skeleton-line {
+      height: 12px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--skel-base) 25%, var(--skel-shine) 50%, var(--skel-base) 75%);
+      background-size: 220% 100%;
+      animation: shimmer 1.35s ease-in-out infinite;
+    }
+    .skeleton-line.w-92 { width: 92%; }
+    .skeleton-line.w-78 { width: 78%; }
+    .skeleton-line.w-54 { width: 54%; }
+    .skeleton-stack.compact .skeleton-line:last-child {
+      display: none;
+    }
+    .thinking-wrap.done {
+      opacity: 0;
+      max-height: 0;
+      margin: 0;
+      pointer-events: none;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
     .msg-text p { margin: 0 0 10px; }
     .msg-text p:last-child { margin-bottom: 0; }
     .msg-text h1, .msg-text h2, .msg-text h3 {
@@ -358,6 +422,10 @@
       display: grid;
       place-items: center;
     }
+    .send-btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
     .send-btn svg {
       transform: translate(-0.5px, 0.5px);
     }
@@ -417,7 +485,7 @@
             <line x1="7.5" y1="22" x2="16.5" y2="22" />
           </svg>
         </button>
-        <button class="send-btn" type="submit" aria-label="Send" title="Send">
+        <button id="send-btn" class="send-btn" type="submit" aria-label="Send" title="Send">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M21.4 3.2a1.2 1.2 0 0 1 1.4 1.4L17.9 20.6a1.2 1.2 0 0 1-2.2.2l-3.6-6.9-6.9-3.6a1.2 1.2 0 0 1 .2-2.2L21.4 3.2Z" fill="currentColor" />
             <path d="M21.6 3.4 11.4 13.6" stroke="#6366f1" stroke-width="2.2" stroke-linecap="round" />
@@ -448,6 +516,7 @@
     const messagesEl = document.getElementById("messages");
     const formEl = document.getElementById("chat-form");
     const promptEl = document.getElementById("prompt");
+    const sendBtn = document.getElementById("send-btn");
     const fileInputEl = document.getElementById("file-input");
     const statusEl = document.getElementById("status");
     const micBtn = document.getElementById("mic-btn");
@@ -456,7 +525,11 @@
       history: [], // { role, content, reasoning_details? }
       documentContext: "",
       pendingImageDataUrl: null,
+      isGenerating: false,
+      activeAbort: null,
     };
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     const escapeHtml = (str) =>
       str
@@ -475,7 +548,6 @@
       });
 
       text = escapeHtml(text);
-
       text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => {
         return `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
       });
@@ -497,15 +569,11 @@
         let i = 0;
         while (i < lines.length) {
           const line = lines[i];
-          if (!line.trim()) {
-            i++;
-            continue;
-          }
+          if (!line.trim()) { i++; continue; }
 
           const headingMatch = line.match(/^(#{1,3})\s+(.*)$/);
           if (headingMatch) {
-            const level = headingMatch[1].length;
-            const h = document.createElement(`h${level}`);
+            const h = document.createElement(`h${headingMatch[1].length}`);
             h.innerHTML = formatInlineMarkdown(headingMatch[2]);
             container.appendChild(h);
             i++;
@@ -567,9 +635,7 @@
       };
 
       while ((match = fenceRegex.exec(normalized)) !== null) {
-        if (match.index > lastIndex) {
-          appendTextBlocks(normalized.slice(lastIndex, match.index));
-        }
+        if (match.index > lastIndex) appendTextBlocks(normalized.slice(lastIndex, match.index));
         const lang = (match[1] || "code").trim();
         const codeContent = match[2].replace(/\n$/, "");
 
@@ -612,9 +678,7 @@
         lastIndex = fenceRegex.lastIndex;
       }
 
-      if (lastIndex < normalized.length) {
-        appendTextBlocks(normalized.slice(lastIndex));
-      }
+      if (lastIndex < normalized.length) appendTextBlocks(normalized.slice(lastIndex));
     };
 
     const setMenuOpen = (open) => {
@@ -640,9 +704,7 @@
         try {
           await navigator.clipboard.writeText(text);
           return true;
-        } catch (_) {
-          // Fall through to execCommand fallback
-        }
+        } catch (_) {}
       }
       const ta = document.createElement("textarea");
       ta.value = text;
@@ -654,11 +716,7 @@
       ta.select();
       ta.setSelectionRange(0, ta.value.length);
       let ok = false;
-      try {
-        ok = document.execCommand("copy");
-      } catch (_) {
-        ok = false;
-      }
+      try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
       document.body.removeChild(ta);
       return ok;
     };
@@ -683,54 +741,112 @@
       setMenuOpen(false);
     });
 
+    const buildCopyButton = (content) => {
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "copy-mini";
+      copyBtn.setAttribute("aria-label", "Copy answer");
+      copyBtn.title = "Copy";
+      copyBtn.innerHTML = COPY_ICON_SVG;
+
+      copyBtn.addEventListener("click", async () => {
+        const ok = await copyTextFallback(content);
+        if (ok) {
+          copyBtn.classList.add("copied");
+          copyBtn.innerHTML = CHECK_ICON_SVG;
+          copyBtn.title = "Copied!";
+          setTimeout(() => {
+            copyBtn.classList.remove("copied");
+            copyBtn.innerHTML = COPY_ICON_SVG;
+            copyBtn.title = "Copy";
+          }, 1600);
+        } else {
+          statusEl.textContent = "Copy not supported in this browser.";
+        }
+      });
+      return copyBtn;
+    };
+
+    const appendUserRow = (content) => {
+      const row = document.createElement("div");
+      row.className = "row user";
+      const textDiv = document.createElement("div");
+      textDiv.className = "msg-text";
+      textDiv.textContent = content;
+      row.appendChild(textDiv);
+      messagesEl.appendChild(row);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    };
+
+    const createAssistantPendingRow = () => {
+      const row = document.createElement("div");
+      row.className = "row assistant";
+
+      const thinkingWrap = document.createElement("div");
+      thinkingWrap.className = "thinking-wrap";
+
+      const label = document.createElement("div");
+      label.className = "thinking-label";
+      label.innerHTML = `<span>Thinking</span><span class="thinking-dots" aria-hidden="true"></span>`;
+
+      const stack = document.createElement("div");
+      stack.className = "skeleton-stack";
+      stack.innerHTML = `
+        <div class="skeleton-line w-92"></div>
+        <div class="skeleton-line w-78"></div>
+        <div class="skeleton-line w-54"></div>
+      `;
+
+      thinkingWrap.appendChild(label);
+      thinkingWrap.appendChild(stack);
+
+      const textDiv = document.createElement("div");
+      textDiv.className = "msg-text";
+
+      row.appendChild(thinkingWrap);
+      row.appendChild(textDiv);
+      messagesEl.appendChild(row);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+
+      return {
+        row,
+        setPartial(text) {
+          // Shrink skeleton once partial text starts arriving
+          stack.classList.add("compact");
+          renderMarkdownInto(textDiv, text);
+          messagesEl.scrollTop = messagesEl.scrollHeight;
+        },
+        finish(finalText) {
+          thinkingWrap.classList.add("done");
+          renderMarkdownInto(textDiv, finalText);
+          row.appendChild(buildCopyButton(finalText));
+          messagesEl.scrollTop = messagesEl.scrollHeight;
+        },
+      };
+    };
+
     const renderMessages = () => {
       messagesEl.replaceChildren();
       for (const item of state.history) {
-        const row = document.createElement("div");
-        row.className = `row ${item.role}`;
-
-        const textDiv = document.createElement("div");
-        textDiv.className = "msg-text";
-        if (item.role === "assistant") {
-          renderMarkdownInto(textDiv, item.content);
+        if (item.role === "user") {
+          appendUserRow(item.content);
         } else {
-          textDiv.textContent = item.content;
+          const row = document.createElement("div");
+          row.className = "row assistant";
+          const textDiv = document.createElement("div");
+          textDiv.className = "msg-text";
+          renderMarkdownInto(textDiv, item.content);
+          row.appendChild(textDiv);
+          row.appendChild(buildCopyButton(item.content));
+          messagesEl.appendChild(row);
         }
-        row.appendChild(textDiv);
-
-        if (item.role === "assistant") {
-          const copyBtn = document.createElement("button");
-          copyBtn.type = "button";
-          copyBtn.className = "copy-mini";
-          copyBtn.setAttribute("aria-label", "Copy answer");
-          copyBtn.title = "Copy";
-          copyBtn.innerHTML = COPY_ICON_SVG;
-
-          copyBtn.addEventListener("click", async () => {
-            const ok = await copyTextFallback(item.content);
-            if (ok) {
-              copyBtn.classList.add("copied");
-              copyBtn.innerHTML = CHECK_ICON_SVG;
-              copyBtn.title = "Copied!";
-              setTimeout(() => {
-                copyBtn.classList.remove("copied");
-                copyBtn.innerHTML = COPY_ICON_SVG;
-                copyBtn.title = "Copy";
-              }, 1600);
-            } else {
-              statusEl.textContent = "Copy not supported in this browser.";
-            }
-          });
-          row.appendChild(copyBtn);
-        }
-
-        messagesEl.appendChild(row);
       }
       messagesEl.scrollTop = messagesEl.scrollHeight;
       syncShareVisibility();
     };
 
     newChatBtn.addEventListener("click", () => {
+      if (state.activeAbort) state.activeAbort.abort();
       state.history = [];
       state.documentContext = "";
       state.pendingImageDataUrl = null;
@@ -748,10 +864,7 @@
 
       if (navigator.share) {
         try {
-          await navigator.share({
-            title: "LLUMEN AI Conversation",
-            text: transcript,
-          });
+          await navigator.share({ title: "LLUMEN AI Conversation", text: transcript });
           statusEl.textContent = "Conversation shared.";
           return;
         } catch (err) {
@@ -761,11 +874,8 @@
           }
         }
       }
-
       const copied = await copyTextFallback(transcript);
-      statusEl.textContent = copied
-        ? "Conversation copied to clipboard."
-        : "Unable to share or copy in this browser.";
+      statusEl.textContent = copied ? "Conversation copied to clipboard." : "Unable to share or copy in this browser.";
     });
 
     fileInputEl.addEventListener("change", async () => {
@@ -790,6 +900,7 @@
 
     formEl.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (state.isGenerating) return;
       const text = promptEl.value.trim();
       if (!text && !state.pendingImageDataUrl) return;
 
@@ -798,35 +909,105 @@
       state.pendingImageDataUrl = null;
       promptEl.value = "";
 
+      const priorHistory = state.history.slice();
       state.history.push({ role: "user", content: userPrompt });
-      renderMessages();
+      syncShareVisibility();
+      appendUserRow(userPrompt);
+
+      const pending = createAssistantPendingRow();
+      state.isGenerating = true;
+      sendBtn.disabled = true;
       statusEl.textContent = "Thinking...";
+
+      const controller = new AbortController();
+      state.activeAbort = controller;
+
+      let fullReply = "";
+      let reasoningDetails = null;
 
       try {
         const res = await fetch(`${BACKEND_URL}/api/chat`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             message: userPrompt,
-            history: state.history.slice(0, -1),
+            history: priorHistory,
             document_context: state.documentContext,
             image_data_url: imageToSend,
           }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Request failed");
 
+        const contentType = res.headers.get("content-type") || "";
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.detail || "Request failed");
+        }
+
+        if (res.body && (contentType.includes("text/event-stream") || contentType.includes("application/x-ndjson"))) {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = "";
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() || "";
+            for (const line of lines) {
+              const clean = line.replace(/^data:\s*/, "").trim();
+              if (!clean || clean === "[DONE]") continue;
+              try {
+                const parsed = JSON.parse(clean);
+                const delta = parsed.delta ?? parsed.reply ?? parsed.content ?? "";
+                if (delta) {
+                  fullReply += delta;
+                  pending.setPartial(fullReply);
+                }
+                if (parsed.reasoning_details !== undefined) reasoningDetails = parsed.reasoning_details;
+              } catch (_) {
+                fullReply += clean;
+                pending.setPartial(fullReply);
+              }
+            }
+          }
+        } else {
+          const data = await res.json();
+          fullReply = data.reply || "";
+          reasoningDetails = data.reasoning_details ?? null;
+
+          // Progressive chunk reveal so the full answer isn't dumped at once
+          const tokens = fullReply.match(/\S+\s*/g) || [];
+          let revealed = "";
+          const chunkSize = tokens.length > 180 ? 6 : 3;
+          for (let i = 0; i < tokens.length; i += chunkSize) {
+            if (controller.signal.aborted) break;
+            revealed += tokens.slice(i, i + chunkSize).join("");
+            pending.setPartial(revealed);
+            await sleep(22);
+          }
+        }
+
+        pending.finish(fullReply);
         state.history.push({
           role: "assistant",
-          content: data.reply || "",
-          reasoning_details: data.reasoning_details ?? null,
+          content: fullReply,
+          reasoning_details: reasoningDetails,
         });
         statusEl.textContent = state.documentContext ? "PDF context active." : "";
       } catch (err) {
-        state.history.push({ role: "assistant", content: err.message || "Unable to reach the model right now." });
+        const msg = err?.name === "AbortError"
+          ? "Generation stopped."
+          : (err?.message || "Unable to reach the model right now.");
+        pending.finish(msg);
+        state.history.push({ role: "assistant", content: msg, reasoning_details: null });
         statusEl.textContent = "";
+      } finally {
+        state.isGenerating = false;
+        state.activeAbort = null;
+        sendBtn.disabled = false;
+        syncShareVisibility();
       }
-      renderMessages();
     });
 
     promptEl.addEventListener("keydown", (e) => {
