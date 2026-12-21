@@ -88,18 +88,28 @@
     .action-bar {
       display: flex;
       justify-content: flex-end;
-      gap: 6px;
-      min-height: 32px;
+      gap: 8px;
+      min-height: 34px;
     }
     .action-btn {
-      height: 30px;
-      padding: 0 10px;
+      width: 34px;
+      height: 34px;
+      padding: 0;
       border-radius: 8px;
       border: 1px solid var(--icon-border);
       background: var(--icon-bg);
       color: var(--icon-color);
-      font-size: 0.78rem;
       cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .action-btn:hover {
+      border-color: var(--muted);
+    }
+    #clear-btn:hover {
+      color: #ef4444;
+      border-color: #ef4444;
     }
     .messages {
       flex: 1;
@@ -112,7 +122,7 @@
       gap: 14px;
       padding: 6px 8px;
     }
-    .row { display: flex; flex-direction: column; gap: 4px; max-width: 82%; }
+    .row { display: flex; flex-direction: column; gap: 6px; max-width: 82%; }
     .row.user { align-self: flex-end; align-items: flex-end; }
     .row.assistant { align-self: flex-start; align-items: flex-start; }
     .msg-text {
@@ -123,13 +133,24 @@
       word-break: break-word;
     }
     .copy-mini {
+      width: 28px;
+      height: 28px;
+      padding: 0;
       border: 1px solid var(--icon-border);
       background: var(--icon-bg);
       color: var(--icon-color);
       border-radius: 6px;
-      font-size: 0.72rem;
-      padding: 2px 8px;
       cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+    .copy-mini:hover {
+      border-color: var(--muted);
+    }
+    .copy-mini.copied {
+      color: #10b981;
+      border-color: #10b981;
     }
     .deck {
       border: 1px solid var(--border);
@@ -205,8 +226,22 @@
     </div>
 
     <div class="action-bar">
-      <button id="share-btn" class="action-btn" type="button">Share</button>
-      <button id="clear-btn" class="action-btn" type="button">Delete</button>
+      <button id="share-btn" class="action-btn" type="button" aria-label="Share conversation" title="Share">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>
+          <polyline points="16 6 12 2 8 6"/>
+          <line x1="12" y1="2" x2="12" y2="15"/>
+        </svg>
+      </button>
+      <button id="clear-btn" class="action-btn" type="button" aria-label="Delete conversation" title="Delete">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="3 6 5 6 21 6"/>
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+          <path d="M10 11v6"/>
+          <path d="M14 11v6"/>
+          <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+        </svg>
+      </button>
     </div>
 
     <div id="messages" class="messages" aria-live="polite"></div>
@@ -227,6 +262,9 @@
   <script>
     // Set to your deployed Render backend URL in production
     const BACKEND_URL = "https://llumen-ai.onrender.com";
+
+    const COPY_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+    const CHECK_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
 
     const htmlEl = document.documentElement;
     const themeBtn = document.getElementById("theme-toggle");
@@ -266,14 +304,32 @@
         textDiv.textContent = item.content; // Safe text node (no innerHTML)
         row.appendChild(textDiv);
 
-        const copyBtn = document.createElement("button");
-        copyBtn.type = "button";
-        copyBtn.className = "copy-mini";
-        copyBtn.textContent = "Copy";
-        copyBtn.addEventListener("click", async () => {
-          try { await navigator.clipboard.writeText(item.content); } catch (_) {}
-        });
-        row.appendChild(copyBtn);
+        // Show copy icon button after each assistant answer
+        if (item.role === "assistant") {
+          const copyBtn = document.createElement("button");
+          copyBtn.type = "button";
+          copyBtn.className = "copy-mini";
+          copyBtn.setAttribute("aria-label", "Copy answer");
+          copyBtn.title = "Copy";
+          copyBtn.innerHTML = COPY_ICON_SVG;
+
+          copyBtn.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText(item.content);
+              copyBtn.classList.add("copied");
+              copyBtn.innerHTML = CHECK_ICON_SVG;
+              copyBtn.title = "Copied!";
+              setTimeout(() => {
+                copyBtn.classList.remove("copied");
+                copyBtn.innerHTML = COPY_ICON_SVG;
+                copyBtn.title = "Copy";
+              }, 1600);
+            } catch (_) {
+              statusEl.textContent = "Copy not supported in this browser.";
+            }
+          });
+          row.appendChild(copyBtn);
+        }
 
         messagesEl.appendChild(row);
       }
