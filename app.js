@@ -49,6 +49,13 @@ const state = {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const deriveChatTitle = (history) => {
+  const firstUser = history.find((m) => m.role === "user");
+  if (!firstUser) return "New chat";
+  const clean = String(firstUser.content || "").replace(/\s+/g, " ").trim();
+  return clean.length > 34 ? `${clean.slice(0, 34)}…` : (clean || "New chat");
+};
+
 const sanitizeHistoryEntry = (entry) => {
   if (!entry || typeof entry !== "object") return null;
   const role = entry.role === "user" || entry.role === "assistant" ? entry.role : null;
@@ -124,6 +131,15 @@ const renderMarkdownInto = (container, markdownText) => {
   container.replaceChildren(...safeContent.childNodes);
 };
 
+const assertMarkdownDeps = () => {
+  const missing = [];
+  if (!window.marked) missing.push("marked");
+  if (!window.DOMPurify) missing.push("DOMPurify");
+  if (missing.length) {
+    statusEl.textContent = `Warning: ${missing.join(" & ")} failed to load; using safe plain-text fallback.`;
+  }
+};
+
 const loadSessionChats = () => {
   try {
     const raw = sessionStorage.getItem(SESSION_CHATS_KEY);
@@ -155,21 +171,14 @@ const saveSessionChats = () => {
   } catch (_) {}
 };
 
-const deriveChatTitle = (history) => {
-  const firstUser = history.find((m) => m.role === "user");
-  if (!firstUser) return "New chat";
-  const clean = String(firstUser.content || "").replace(/\s+/g, " ").trim();
-  return clean.length > 34 ? `${clean.slice(0, 34)}…` : (clean || "New chat");
-};
-
 const syncCurrentChatToSession = () => {
-  if (!state.history.length) {
+  const snapshot = state.history.map(sanitizeHistoryEntry).filter(Boolean);
+  if (!snapshot.length) {
     state.chats = state.chats.filter((c) => c.id !== state.activeChatId);
     saveSessionChats();
     renderHistoryList();
     return;
   }
-  const snapshot = state.history.map(sanitizeHistoryEntry).filter(Boolean);
   const existingIdx = state.chats.findIndex((c) => c.id === state.activeChatId);
   const entry = {
     id: state.activeChatId,
@@ -213,7 +222,9 @@ const renderHistoryList = () => {
     openBtn.addEventListener("click", () => {
       if (state.activeAbort) state.activeAbort.abort();
       state.activeChatId = chat.id;
-      state.history = Array.isArray(chat.history) ? chat.history.slice() : [];
+      state.history = Array.isArray(chat.history)
+        ? chat.history.map(sanitizeHistoryEntry).filter(Boolean)
+        : [];
       state.documentContext = "";
       state.pdfAttached = false;
       state.pdfName = "";
@@ -754,9 +765,12 @@ micBtn.addEventListener("click", () => {
 state.chats = loadSessionChats();
 if (state.chats.length > 0) {
   state.activeChatId = state.chats[0].id;
-  state.history = Array.isArray(state.chats[0].history) ? state.chats[0].history.slice() : [];
+  state.history = Array.isArray(state.chats[0].history)
+    ? state.chats[0].history.map(sanitizeHistoryEntry).filter(Boolean)
+    : [];
   renderMessages();
 }
+assertMarkdownDeps();
 renderHistoryList();
 autoResizeTextarea();
 syncSendButtonState();
