@@ -3,6 +3,10 @@ import { isSafeImageSrc, sanitizeMarkdown } from "./markdown.js";
 const BACKEND_URL = "https://llumen-ai.onrender.com";
 const SESSION_CHATS_KEY = "llumen_tab_chats_v1";
 const MAX_STORED_CHATS = 20;
+const MAX_HISTORY_TURNS = 24;
+const MAX_MESSAGE_CHARS = 8000;
+const MAX_DOCUMENT_CONTEXT_CHARS = 30000;
+const COLD_START_HINT_MS = 4500;
 
 const COPY_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
 const CHECK_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
@@ -45,6 +49,45 @@ const state = {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const sanitizeHistoryEntry = (entry) => {
+  if (!entry || typeof entry !== "object") return null;
+  const role = entry.role === "user" || entry.role === "assistant" ? entry.role : null;
+  if (!role || typeof entry.content !== "string") return null;
+  const content = entry.content.slice(0, MAX_MESSAGE_CHARS * 4);
+  const safeImage =
+    role === "user" && typeof entry.imageDataUrl === "string" && isSafeImageSrc(entry.imageDataUrl)
+      ? entry.imageDataUrl
+      : null;
+  return {
+    role,
+    content,
+    ...(safeImage ? { imageDataUrl: safeImage } : {}),
+  };
+};
+
+const sanitizeChatRecord = (chat) => {
+  if (!chat || typeof chat !== "object") return null;
+  const id = typeof chat.id === "string" && chat.id.trim() ? chat.id.slice(0, 80) : `chat_${Date.now()}`;
+  const history = Array.isArray(chat.history)
+    ? chat.history.map(sanitizeHistoryEntry).filter(Boolean).slice(-MAX_HISTORY_TURNS * 2)
+    : [];
+  if (!history.length) return null;
+  const title =
+    typeof chat.title === "string" && chat.title.trim()
+      ? chat.title.trim().slice(0, 60)
+      : deriveChatTitle(history);
+  const updatedAt = Number.isFinite(Number(chat.updatedAt)) ? Number(chat.updatedAt) : Date.now();
+  return { id, title, updatedAt, history };
+};
+
+const buildBoundedPayloadHistory = (history) =>
+  history
+    .slice(-MAX_HISTORY_TURNS)
+    .map((m) => ({
+      role: m.role,
+      content: String(m.content || "").slice(0, MAX_MESSAGE_CHARS),
+    }));
+
 const autoResizeTextarea = () => {
   promptEl.style.height = "auto";
   promptEl.style.height = `${Math.min(promptEl.scrollHeight, 160)}px`;
@@ -86,7 +129,8 @@ const loadSessionChats = () => {
     const raw = sessionStorage.getItem(SESSION_CHATS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(sanitizeChatRecord).filter(Boolean).slice(0, MAX_STORED_CHATS);
   } catch (_) {
     return [];
   }
@@ -125,11 +169,7 @@ const syncCurrentChatToSession = () => {
     renderHistoryList();
     return;
   }
-  const snapshot = state.history.map(({ role, content, imageDataUrl }) => ({
-    role,
-    content,
-    ...(imageDataUrl && isSafeImageSrc(imageDataUrl) ? { imageDataUrl } : {}),
-  }));
+  const snapshot = state.history.map(sanitizeHistoryEntry).filter(Boolean);
   const existingIdx = state.chats.findIndex((c) => c.id === state.activeChatId);
   const entry = {
     id: state.activeChatId,
@@ -518,19 +558,20 @@ fileInputEl.addEventListener("change", async () => {
     const isImage = kind === "image" || Boolean(data.image_data_url) || file.type.startsWith("image/");
 
     if (isPdf) {
-      state.documentContext =
+      const rawDoc =
         data.document_context ||
         data.text ||
         data.context ||
         data.extracted_text ||
         data.content ||
         state.documentContext;
+      state.documentContext = String(rawDoc || "").slice(0, MAX_DOCUMENT_CONTEXT_CHARS);
       state.pdfAttached = true;
-      state.pdfName = data.filename || data.name || file.name;
+      state.pdfName = String(data.filename || data.name || file.name).slice(0, 140);
     }
     if (isImage && data.image_data_url && isSafeImageSrc(data.image_data_url)) {
       state.pendingImageDataUrl = data.image_data_url;
-      state.pendingImageName = data.filename || data.name || file.name;
+      state.pendingImageName = String(data.filename || data.name || file.name).slice(0, 140);
     }
     renderAttachments();
     statusEl.textContent = data.status || "Attached.";
@@ -550,7 +591,7 @@ sendBtn.addEventListener("click", () => {
 formEl.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (state.isGenerating) return;
-  const text = promptEl.value.trim();
+  const text = promptEl.value.trim().slice(0, MAX_MESSAGE_CHARS);
   if (!text && !state.pendingImageDataUrl) return;
 
   const userPrompt = text || "Describe and analyze this image.";
@@ -563,7 +604,7 @@ formEl.addEventListener("submit", async (e) => {
   promptEl.value = "";
   autoResizeTextarea();
 
-  const priorHistory = state.history.map(({ role, content }) => ({ role, content }));
+  const priorHistory = buildBoundedPayloadHistory(state.history);
   state.history.push({ role: "user", content: userPrompt, imageDataUrl: imageToSend });
   syncShareVisibility();
   syncCurrentChatToSession();
@@ -575,10 +616,16 @@ formEl.addEventListener("submit", async (e) => {
   statusEl.textContent = "Thinking...";
 
   const controller = new AbortController();
+  const coldStartHintId = setTimeout(() => {
+    if (state.isGenerating && !fullReply) {
+      statusEl.textContent = "Waking up Render backend...";
+    }
+  }, COLD_START_HINT_MS);
   const timeoutId = setTimeout(() => controller.abort(), 90000);
   state.activeAbort = controller;
 
   let fullReply = "";
+  let streamSawDone = false;
 
   try {
     const res = await fetch(`${BACKEND_URL}/api/chat`, {
@@ -588,7 +635,7 @@ formEl.addEventListener("submit", async (e) => {
       body: JSON.stringify({
         message: userPrompt,
         history: priorHistory,
-        document_context: state.documentContext,
+        document_context: String(state.documentContext || "").slice(0, MAX_DOCUMENT_CONTEXT_CHARS),
         image_data_url: imageToSend,
       }),
     });
@@ -611,7 +658,11 @@ formEl.addEventListener("submit", async (e) => {
         buffer = lines.pop() || "";
         for (const line of lines) {
           const clean = line.replace(/^data:\s*/, "").trim();
-          if (!clean || clean === "[DONE]") continue;
+          if (!clean) continue;
+          if (clean === "[DONE]") {
+            streamSawDone = true;
+            continue;
+          }
           try {
             const parsed = JSON.parse(clean);
             if (parsed.error) throw new Error(parsed.error);
@@ -626,6 +677,9 @@ formEl.addEventListener("submit", async (e) => {
             }
           }
         }
+      }
+      if (fullReply && !streamSawDone && !controller.signal.aborted) {
+        fullReply += "\n\n*(Stream ended unexpectedly)*";
       }
     } else {
       const data = await res.json();
@@ -655,6 +709,7 @@ formEl.addEventListener("submit", async (e) => {
     syncCurrentChatToSession();
     statusEl.textContent = "";
   } finally {
+    clearTimeout(coldStartHintId);
     clearTimeout(timeoutId);
     state.isGenerating = false;
     state.activeAbort = null;
