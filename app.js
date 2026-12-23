@@ -40,6 +40,7 @@ const micBtn = document.getElementById("mic-btn");
 const state = {
   activeChatId: `chat_${Date.now()}`,
   activeRequestChatId: null,
+  activePendingRow: null,
   chats: [],
   history: [],
   documentContext: "",
@@ -231,6 +232,7 @@ const renderHistoryList = () => {
     openBtn.addEventListener("click", () => {
       if (state.activeAbort) state.activeAbort.abort();
       state.activeRequestChatId = null;
+      state.activePendingRow = null;
       state.activeChatId = chat.id;
       state.history = Array.isArray(chat.history)
         ? chat.history.map(sanitizeHistoryEntry).filter(Boolean)
@@ -259,6 +261,7 @@ const renderHistoryList = () => {
       if (state.activeChatId === chat.id) {
         if (state.activeAbort) state.activeAbort.abort();
         state.activeRequestChatId = null;
+        state.activePendingRow = null;
         state.activeChatId = `chat_${Date.now()}`;
         state.history = [];
         renderMessages();
@@ -420,11 +423,12 @@ const appendUserRow = (content, imageDataUrl = null) => {
   messagesEl.scrollTop = messagesEl.scrollHeight;
 };
 
-const createAssistantRow = (initialText = "", { withSkeleton = false } = {}) => {
+const createAssistantRow = (initialText = "", { withSkeleton = false, initialLabel = "Thinking" } = {}) => {
   const row = document.createElement("div");
   row.className = "row assistant";
 
   let thinkingWrap = null;
+  let labelTextEl = null;
   let stack = null;
 
   if (withSkeleton) {
@@ -433,7 +437,12 @@ const createAssistantRow = (initialText = "", { withSkeleton = false } = {}) => 
 
     const label = document.createElement("div");
     label.className = "thinking-label";
-    label.innerHTML = `<span>Thinking</span><span class="thinking-dots" aria-hidden="true"></span>`;
+    labelTextEl = document.createElement("span");
+    labelTextEl.textContent = initialLabel;
+    const dotsEl = document.createElement("span");
+    dotsEl.className = "thinking-dots";
+    dotsEl.setAttribute("aria-hidden", "true");
+    label.append(labelTextEl, dotsEl);
 
     stack = document.createElement("div");
     stack.className = "skeleton-stack";
@@ -458,6 +467,9 @@ const createAssistantRow = (initialText = "", { withSkeleton = false } = {}) => 
 
   return {
     row,
+    setThinkingLabel(text) {
+      if (labelTextEl) labelTextEl.textContent = text;
+    },
     setPartial(text) {
       if (stack) stack.classList.add("compact");
       renderMarkdownInto(textDiv, text);
@@ -472,6 +484,12 @@ const createAssistantRow = (initialText = "", { withSkeleton = false } = {}) => 
       messagesEl.scrollTop = messagesEl.scrollHeight;
     },
   };
+};
+
+const setStreamActivity = (text, requestChatId) => {
+  if (state.activeRequestChatId !== requestChatId || !state.activePendingRow) return;
+  state.activePendingRow.setThinkingLabel(text || "Thinking");
+  statusEl.textContent = "";
 };
 
 const renderMessages = () => {
@@ -515,6 +533,7 @@ themeBtn.addEventListener("click", () => {
 clearHistoryBtn.addEventListener("click", () => {
   if (state.activeAbort) state.activeAbort.abort();
   state.activeRequestChatId = null;
+  state.activePendingRow = null;
   state.chats = [];
   state.history = [];
   state.activeChatId = `chat_${Date.now()}`;
@@ -528,6 +547,7 @@ clearHistoryBtn.addEventListener("click", () => {
 newChatBtn.addEventListener("click", () => {
   if (state.activeAbort) state.activeAbort.abort();
   state.activeRequestChatId = null;
+  state.activePendingRow = null;
   syncCurrentChatToSession();
   state.activeChatId = `chat_${Date.now()}`;
   state.history = [];
@@ -679,15 +699,16 @@ formEl.addEventListener("submit", async (e) => {
   syncCurrentChatToSession();
   appendUserRow(userPrompt, imageToSend);
 
-  const pending = createAssistantRow("", { withSkeleton: true });
+  const pending = createAssistantRow("", { withSkeleton: true, initialLabel: "Thinking" });
+  state.activePendingRow = pending;
   state.isGenerating = true;
   syncSendButtonState();
-  statusEl.textContent = "Thinking...";
+  statusEl.textContent = "";
 
   const controller = new AbortController();
   const coldStartHintId = setTimeout(() => {
     if (state.isGenerating && state.activeRequestChatId === requestChatId && !fullReply) {
-      statusEl.textContent = "Waking up Render backend...";
+      setStreamActivity("Waking up Render backend", requestChatId);
     }
   }, COLD_START_HINT_MS);
   const timeoutId = setTimeout(() => controller.abort(), 90000);
@@ -716,6 +737,7 @@ formEl.addEventListener("submit", async (e) => {
     }
 
     if (res.body && (contentType.includes("text/event-stream") || contentType.includes("application/x-ndjson"))) {
+      setStreamActivity("Streaming response", requestChatId);
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
@@ -790,6 +812,7 @@ formEl.addEventListener("submit", async (e) => {
       state.isGenerating = false;
       state.activeAbort = null;
       state.activeRequestChatId = null;
+      state.activePendingRow = null;
       syncSendButtonState();
       syncShareVisibility();
     }
