@@ -6,6 +6,9 @@ const MAX_STORED_CHATS = 20;
 const MAX_HISTORY_TURNS = 24;
 const MAX_MESSAGE_CHARS = 8000;
 const MAX_DOCUMENT_CONTEXT_CHARS = 30000;
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_IMAGE_DATA_URL_CHARS = 3_500_000;
+const ATTACH_TIMEOUT_MS = 30000;
 const COLD_START_HINT_MS = 4500;
 
 const COPY_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
@@ -49,6 +52,11 @@ const state = {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const isBoundedSafeImageSrc = (src) =>
+  typeof src === "string" &&
+  src.length <= MAX_IMAGE_DATA_URL_CHARS &&
+  isSafeImageSrc(src);
+
 const deriveChatTitle = (history) => {
   const firstUser = history.find((m) => m.role === "user");
   if (!firstUser) return "New chat";
@@ -62,7 +70,7 @@ const sanitizeHistoryEntry = (entry) => {
   if (!role || typeof entry.content !== "string") return null;
   const content = entry.content.slice(0, MAX_MESSAGE_CHARS * 4);
   const safeImage =
-    role === "user" && typeof entry.imageDataUrl === "string" && isSafeImageSrc(entry.imageDataUrl)
+    role === "user" && typeof entry.imageDataUrl === "string" && isBoundedSafeImageSrc(entry.imageDataUrl)
       ? entry.imageDataUrl
       : null;
   return {
@@ -295,7 +303,7 @@ const renderAttachments = () => {
     });
   }
 
-  if (state.pendingImageDataUrl && isSafeImageSrc(state.pendingImageDataUrl)) {
+  if (state.pendingImageDataUrl && isBoundedSafeImageSrc(state.pendingImageDataUrl)) {
     chips.push({
       kind: "IMAGE",
       name: state.pendingImageName || "Attached image",
@@ -392,7 +400,7 @@ const appendUserRow = (content, imageDataUrl = null) => {
   const row = document.createElement("div");
   row.className = "row user";
 
-  if (imageDataUrl && isSafeImageSrc(imageDataUrl)) {
+  if (imageDataUrl && isBoundedSafeImageSrc(imageDataUrl)) {
     const img = document.createElement("img");
     img.className = "msg-image";
     img.src = imageDataUrl;
@@ -556,17 +564,50 @@ shareBtn.addEventListener("click", async () => {
 fileInputEl.addEventListener("change", async () => {
   const file = fileInputEl.files?.[0];
   if (!file) return;
+
+  if (file.size > MAX_UPLOAD_BYTES) {
+    statusEl.textContent = "File too large (10 MB max).";
+    fileInputEl.value = "";
+    return;
+  }
+
   const fd = new FormData();
   fd.append("file", file);
   statusEl.textContent = "Uploading...";
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), ATTACH_TIMEOUT_MS);
+
   try {
-    const res = await fetch(`${BACKEND_URL}/api/attach`, { method: "POST", body: fd });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || "Upload failed");
+    const res = await fetch(`${BACKEND_URL}/api/attach`, {
+      method: "POST",
+      body: fd,
+      signal: controller.signal,
+    });
+
+    const rawText = await res.text();
+    let data = {};
+    if (rawText) {
+      try {
+        data = JSON.parse(rawText);
+      } catch (_) {
+        data = {};
+      }
+    }
+
+    if (!res.ok) {
+      throw new Error(data.detail || `Upload failed (${res.status})`);
+    }
 
     const kind = String(data.kind || "").toLowerCase();
-    const isPdf = kind === "pdf" || file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-    const isImage = kind === "image" || Boolean(data.image_data_url) || file.type.startsWith("image/");
+    const isPdf =
+      kind === "pdf" ||
+      file.type === "application/pdf" ||
+      file.name.toLowerCase().endsWith(".pdf");
+    const isImage =
+      kind === "image" ||
+      Boolean(data.image_data_url) ||
+      file.type.startsWith("image/");
 
     if (isPdf) {
       const rawDoc =
@@ -580,15 +621,23 @@ fileInputEl.addEventListener("change", async () => {
       state.pdfAttached = true;
       state.pdfName = String(data.filename || data.name || file.name).slice(0, 140);
     }
-    if (isImage && data.image_data_url && isSafeImageSrc(data.image_data_url)) {
+
+    if (isImage && data.image_data_url && isBoundedSafeImageSrc(data.image_data_url)) {
       state.pendingImageDataUrl = data.image_data_url;
       state.pendingImageName = String(data.filename || data.name || file.name).slice(0, 140);
+    } else if (isImage && data.image_data_url) {
+      throw new Error("Image attachment exceeded size or format limits.");
     }
+
     renderAttachments();
     statusEl.textContent = data.status || "Attached.";
   } catch (err) {
-    statusEl.textContent = err?.message || "Upload error.";
+    statusEl.textContent =
+      err?.name === "AbortError"
+        ? "Upload timed out. Try again."
+        : (err?.message || "Upload error.");
   } finally {
+    clearTimeout(timeoutId);
     fileInputEl.value = "";
   }
 });
@@ -606,7 +655,7 @@ formEl.addEventListener("submit", async (e) => {
   if (!text && !state.pendingImageDataUrl) return;
 
   const userPrompt = text || "Describe and analyze this image.";
-  const imageToSend = state.pendingImageDataUrl && isSafeImageSrc(state.pendingImageDataUrl)
+  const imageToSend = state.pendingImageDataUrl && isBoundedSafeImageSrc(state.pendingImageDataUrl)
     ? state.pendingImageDataUrl
     : null;
   state.pendingImageDataUrl = null;
