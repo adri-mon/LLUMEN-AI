@@ -39,6 +39,7 @@ const micBtn = document.getElementById("mic-btn");
 
 const state = {
   activeChatId: `chat_${Date.now()}`,
+  activeRequestChatId: null,
   chats: [],
   history: [],
   documentContext: "",
@@ -229,6 +230,7 @@ const renderHistoryList = () => {
     openBtn.title = chat.title || "New chat";
     openBtn.addEventListener("click", () => {
       if (state.activeAbort) state.activeAbort.abort();
+      state.activeRequestChatId = null;
       state.activeChatId = chat.id;
       state.history = Array.isArray(chat.history)
         ? chat.history.map(sanitizeHistoryEntry).filter(Boolean)
@@ -255,6 +257,8 @@ const renderHistoryList = () => {
       state.chats = state.chats.filter((c) => c.id !== chat.id);
       saveSessionChats();
       if (state.activeChatId === chat.id) {
+        if (state.activeAbort) state.activeAbort.abort();
+        state.activeRequestChatId = null;
         state.activeChatId = `chat_${Date.now()}`;
         state.history = [];
         renderMessages();
@@ -510,6 +514,7 @@ themeBtn.addEventListener("click", () => {
 
 clearHistoryBtn.addEventListener("click", () => {
   if (state.activeAbort) state.activeAbort.abort();
+  state.activeRequestChatId = null;
   state.chats = [];
   state.history = [];
   state.activeChatId = `chat_${Date.now()}`;
@@ -522,6 +527,7 @@ clearHistoryBtn.addEventListener("click", () => {
 
 newChatBtn.addEventListener("click", () => {
   if (state.activeAbort) state.activeAbort.abort();
+  state.activeRequestChatId = null;
   syncCurrentChatToSession();
   state.activeChatId = `chat_${Date.now()}`;
   state.history = [];
@@ -664,6 +670,9 @@ formEl.addEventListener("submit", async (e) => {
   promptEl.value = "";
   autoResizeTextarea();
 
+  const requestChatId = state.activeChatId;
+  state.activeRequestChatId = requestChatId;
+
   const priorHistory = buildBoundedPayloadHistory(state.history);
   state.history.push({ role: "user", content: userPrompt, imageDataUrl: imageToSend });
   syncShareVisibility();
@@ -677,7 +686,7 @@ formEl.addEventListener("submit", async (e) => {
 
   const controller = new AbortController();
   const coldStartHintId = setTimeout(() => {
-    if (state.isGenerating && !fullReply) {
+    if (state.isGenerating && state.activeRequestChatId === requestChatId && !fullReply) {
       statusEl.textContent = "Waking up Render backend...";
     }
   }, COLD_START_HINT_MS);
@@ -729,7 +738,9 @@ formEl.addEventListener("submit", async (e) => {
             const delta = parsed.delta ?? parsed.reply ?? parsed.content ?? "";
             if (delta) {
               fullReply += delta;
-              pending.setPartial(fullReply);
+              if (state.activeRequestChatId === requestChatId) {
+                pending.setPartial(fullReply);
+              }
             }
           } catch (parseErr) {
             if (parseErr?.message && !parseErr.message.includes("JSON")) {
@@ -748,33 +759,40 @@ formEl.addEventListener("submit", async (e) => {
       let revealed = "";
       const chunkSize = tokens.length > 180 ? 6 : 3;
       for (let i = 0; i < tokens.length; i += chunkSize) {
-        if (controller.signal.aborted) break;
+        if (controller.signal.aborted || state.activeRequestChatId !== requestChatId) break;
         revealed += tokens.slice(i, i + chunkSize).join("");
         pending.setPartial(revealed);
         await sleep(22);
       }
     }
 
-    const finalDisplay = controller.signal.aborted && !fullReply ? "Generation stopped." : fullReply;
-    pending.finish(finalDisplay);
-    state.history.push({ role: "assistant", content: finalDisplay });
-    syncCurrentChatToSession();
-    statusEl.textContent = (state.pdfAttached || state.documentContext) ? "PDF context active." : "";
+    if (state.activeRequestChatId === requestChatId) {
+      const finalDisplay = controller.signal.aborted && !fullReply ? "Generation stopped." : fullReply;
+      pending.finish(finalDisplay);
+      state.history.push({ role: "assistant", content: finalDisplay });
+      syncCurrentChatToSession();
+      statusEl.textContent = (state.pdfAttached || state.documentContext) ? "PDF context active." : "";
+    }
   } catch (err) {
-    const msg = err?.name === "AbortError"
-      ? (fullReply ? `${fullReply}\n\n*(Stopped)*` : "Request timed out or was stopped.")
-      : (err?.message || "Unable to reach the model right now.");
-    pending.finish(msg);
-    state.history.push({ role: "assistant", content: msg });
-    syncCurrentChatToSession();
-    statusEl.textContent = "";
+    if (state.activeRequestChatId === requestChatId) {
+      const msg = err?.name === "AbortError"
+        ? (fullReply ? `${fullReply}\n\n*(Stopped)*` : "Request timed out or was stopped.")
+        : (err?.message || "Unable to reach the model right now.");
+      pending.finish(msg);
+      state.history.push({ role: "assistant", content: msg });
+      syncCurrentChatToSession();
+      statusEl.textContent = "";
+    }
   } finally {
     clearTimeout(coldStartHintId);
     clearTimeout(timeoutId);
-    state.isGenerating = false;
-    state.activeAbort = null;
-    syncSendButtonState();
-    syncShareVisibility();
+    if (state.activeRequestChatId === requestChatId) {
+      state.isGenerating = false;
+      state.activeAbort = null;
+      state.activeRequestChatId = null;
+      syncSendButtonState();
+      syncShareVisibility();
+    }
   }
 });
 
@@ -795,19 +813,42 @@ micBtn.addEventListener("click", () => {
     statusEl.textContent = "Voice-to-text is not supported in this browser.";
     return;
   }
-  if (listening && rec) { rec.stop(); return; }
+  if (listening && rec) {
+    rec.stop();
+    return;
+  }
   rec = new SR();
   rec.lang = navigator.language || "en-US";
   rec.interimResults = true;
   const baseText = promptEl.value.trim();
-  rec.onstart = () => { listening = true; micBtn.classList.add("listening"); };
+
+  rec.onstart = () => {
+    listening = true;
+    micBtn.classList.add("listening");
+    statusEl.textContent = "Listening...";
+  };
   rec.onresult = (ev) => {
     let out = "";
     for (let i = 0; i < ev.results.length; i++) out += ev.results[i][0].transcript;
     promptEl.value = baseText ? `${baseText} ${out.trim()}` : out.trim();
     autoResizeTextarea();
   };
-  rec.onend = rec.onerror = () => { listening = false; micBtn.classList.remove("listening"); };
+  rec.onerror = (ev) => {
+    const code = ev?.error || "error";
+    if (code === "not-allowed") {
+      statusEl.textContent = "Microphone permission denied.";
+    } else if (code === "no-speech") {
+      statusEl.textContent = "No speech detected.";
+    } else if (code !== "aborted") {
+      statusEl.textContent = `Voice input error (${code}).`;
+    }
+  };
+  rec.onend = () => {
+    listening = false;
+    rec = null;
+    micBtn.classList.remove("listening");
+    if (statusEl.textContent === "Listening...") statusEl.textContent = "";
+  };
   rec.start();
 });
 
