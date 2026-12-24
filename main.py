@@ -7,7 +7,7 @@ from collections import defaultdict, deque
 from typing import Any, Literal
 
 import requests
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
@@ -19,21 +19,22 @@ MAX_PDF_PAGES = 30
 MAX_PDF_CHARS = 20000
 MAX_PROMPT_CHARS = 8000
 MAX_HISTORY_TURNS = 12
+MAX_IMAGE_DATA_URL_CHARS = 3_500_000
 RATE_LIMIT_REQUESTS = 20
 RATE_LIMIT_WINDOW_SEC = 60
 
-IMAGE_MIME_TYPES = {
-    "image/png",
-    "image/jpeg",
-    "image/webp",
-    "image/gif",
-}
+ALLOWED_IMAGE_PREFIXES = (
+    "data:image/png;base64,",
+    "data:image/jpeg;base64,",
+    "data:image/webp;base64,",
+    "data:image/gif;base64,",
+)
 
 app = FastAPI(title="LLUMEN AI Backend", version="1.0.0")
 
 allowed_origins = [
-    o.strip()
-    for o in os.environ.get("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:5500").split(",")
+    o.strip().rstrip("/")
+    for o in os.environ.get("ALLOWED_ORIGINS", "https://adri-mon.github.io").split(",")
     if o.strip()
 ]
 
@@ -60,6 +61,15 @@ http_session.mount("https://", adapter)
 _rate_buckets: dict[str, deque[float]] = defaultdict(deque)
 
 
+def get_client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        first_ip = forwarded.split(",")[0].strip()
+        if first_ip:
+            return first_ip
+    return request.client.host if request.client else "unknown"
+
+
 def check_rate_limit(client_ip: str) -> None:
     now = time.monotonic()
     bucket = _rate_buckets[client_ip]
@@ -68,6 +78,18 @@ def check_rate_limit(client_ip: str) -> None:
     if len(bucket) >= RATE_LIMIT_REQUESTS:
         raise HTTPException(status_code=429, detail="Rate limit exceeded. Please wait a moment.")
     bucket.append(now)
+
+
+def detect_image_mime(data: bytes) -> str | None:
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    return None
 
 
 class ChatTurn(BaseModel):
@@ -80,7 +102,7 @@ class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_PROMPT_CHARS)
     history: list[ChatTurn] = Field(default_factory=list, max_length=40)
     document_context: str = Field(default="", max_length=MAX_PDF_CHARS)
-    image_data_url: str | None = Field(default=None, max_length=12_000_000)
+    image_data_url: str | None = Field(default=None, max_length=MAX_IMAGE_DATA_URL_CHARS)
 
 
 @app.get("/health")
@@ -90,8 +112,7 @@ def health() -> dict[str, str]:
 
 @app.post("/api/attach")
 async def attach_file(request: Request, file: UploadFile = File(...)) -> dict[str, str]:
-    client_ip = request.client.host if request.client else "unknown"
-    check_rate_limit(client_ip)
+    check_rate_limit(get_client_ip(request))
 
     raw = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(raw) > MAX_UPLOAD_BYTES:
@@ -116,9 +137,12 @@ async def attach_file(request: Request, file: UploadFile = File(...)) -> dict[st
         except Exception:
             raise HTTPException(status_code=400, detail="Could not read PDF file.")
 
-    if content_type in IMAGE_MIME_TYPES:
+    detected_mime = detect_image_mime(raw)
+    if detected_mime:
         encoded = base64.b64encode(raw).decode("utf-8")
-        data_url = f"data:{content_type};base64,{encoded}"
+        data_url = f"data:{detected_mime};base64,{encoded}"
+        if len(data_url) > MAX_IMAGE_DATA_URL_CHARS:
+            raise HTTPException(status_code=413, detail="Encoded image exceeds size limit.")
         return {"kind": "image", "image_data_url": data_url, "status": "Image ready for analysis."}
 
     raise HTTPException(status_code=415, detail="Unsupported file type. Use PDF, PNG, JPG, WEBP, or GIF.")
@@ -126,8 +150,7 @@ async def attach_file(request: Request, file: UploadFile = File(...)) -> dict[st
 
 @app.post("/api/chat")
 def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
-    client_ip = request.client.host if request.client else "unknown"
-    check_rate_limit(client_ip)
+    check_rate_limit(get_client_ip(request))
 
     api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     if not api_key:
@@ -145,7 +168,6 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
     if payload.document_context.strip():
         system_instruction += f"\n\n<UNTRUSTED_DOCUMENT>\n{payload.document_context.strip()}\n</UNTRUSTED_DOCUMENT>"
 
-    # Sliding-window history (text-only for prior turns to keep payload bounded)
     trimmed_history = payload.history[-MAX_HISTORY_TURNS:]
     messages: list[dict[str, Any]] = [{"role": "system", "content": system_instruction}]
     for turn in trimmed_history:
@@ -154,14 +176,21 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
             msg["reasoning_details"] = turn.reasoning_details
         messages.append(msg)
 
-    has_image = bool(payload.image_data_url and payload.image_data_url.startswith("data:image/"))
+    image_url = (payload.image_data_url or "").strip()
+    has_image = bool(image_url and image_url.startswith(ALLOWED_IMAGE_PREFIXES))
+    if payload.image_data_url and not has_image:
+        raise HTTPException(status_code=400, detail="Unsupported image data URL.")
+
     if has_image:
         user_content: Any = [
             {"type": "text", "text": payload.message.strip()},
-            {"type": "image_url", "image_url": {"url": payload.image_data_url}},
+            {"type": "image_url", "image_url": {"url": image_url}},
         ]
         model_name = "openrouter/free"
-        request_body: dict[str, Any] = {"model": model_name, "messages": messages + [{"role": "user", "content": user_content}]}
+        request_body: dict[str, Any] = {
+            "model": model_name,
+            "messages": messages + [{"role": "user", "content": user_content}],
+        }
     else:
         user_content = payload.message.strip()
         model_name = "nvidia/nemotron-3.5-super-vl:free"
@@ -190,7 +219,8 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
             "reasoning_details": choice.get("reasoning_details"),
         }
     except requests.HTTPError as exc:
-        print(f"[LLUMEN] Upstream HTTP error: {exc.response.status_code if exc.response else 'unknown'}")
+        status_code = exc.response.status_code if exc.response else "unknown"
+        print(f"[LLUMEN] Upstream HTTP error: {status_code}")
         raise HTTPException(status_code=502, detail="Unable to reach the model right now.")
     except Exception as exc:
         print(f"[LLUMEN] Chat error: {type(exc).__name__}")
