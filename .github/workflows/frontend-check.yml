@@ -1,0 +1,31 @@
+name: Frontend Checks
+
+on:
+  push:
+    branches: [frontend, main]
+  pull_request:
+    branches: [frontend, main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify required GitHub Pages files
+        run: |
+          test -f index.html
+          test -f styles.css
+          test -f markdown.js
+          test -f app.js
+      - name: Check JS module syntax
+        run: |
+          node --check markdown.js
+          node --check app.js
+      - name: Check relative asset links and SRI on marked
+        run: |
+          grep -q 'href="./styles.css"' index.html
+          grep -q 'src="./app.js"' index.html
+          grep -q 'integrity="sha384-' index.html
