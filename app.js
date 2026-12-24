@@ -66,7 +66,10 @@ const stopSpeechRecognition = () => {
   }
   listening = false;
   rec = null;
-  micBtn.classList.remove("listening");
+  if (micBtn) {
+    micBtn.classList.remove("listening");
+    micBtn.setAttribute("aria-pressed", "false");
+  }
 };
 
 const isBoundedSafeImageSrc = (src, { allowBlob = true } = {}) =>
@@ -233,7 +236,10 @@ const clearAttachmentsState = () => {
 };
 
 const setMenuOpen = (open) => {
+  if (!menuPopover || !menuToggle) return;
   menuPopover.hidden = !open;
+  menuPopover.style.display = open ? "" : "none";
+  menuPopover.style.pointerEvents = open ? "auto" : "none";
   menuToggle.setAttribute("aria-expanded", String(open));
 };
 
@@ -532,13 +538,21 @@ const renderMessages = () => {
   syncShareVisibility();
 };
 
-menuToggle.addEventListener("click", (e) => {
-  e.stopPropagation();
-  setMenuOpen(menuPopover.hidden);
-});
+if (menuToggle && menuPopover) {
+  setMenuOpen(!menuPopover.hidden);
+  menuToggle.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const isOpen = !menuPopover.hidden && menuPopover.style.display !== "none";
+    setMenuOpen(!isOpen);
+  });
+}
 
 document.addEventListener("click", (e) => {
-  if (!menuWrap.contains(e.target)) setMenuOpen(false);
+  const target = e.target;
+  if (!(target instanceof Node)) return;
+  if (menuWrap?.contains(target) || menuPopover?.contains(target)) return;
+  setMenuOpen(false);
 });
 
 document.addEventListener("keydown", (e) => {
@@ -859,49 +873,65 @@ promptEl.addEventListener("keydown", (e) => {
   }
 });
 
-micBtn.addEventListener("click", () => {
-  if (!SR) {
-    statusEl.textContent = "Voice-to-text is not supported in this browser.";
-    return;
-  }
-  if (listening && rec) {
-    stopSpeechRecognition();
-    return;
-  }
-  rec = new SR();
-  rec.lang = navigator.language || "en-US";
-  rec.interimResults = true;
-  const baseText = promptEl.value.trim();
+if (micBtn) {
+  micBtn.disabled = false;
+  micBtn.style.pointerEvents = "auto";
+  micBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
 
-  rec.onstart = () => {
-    listening = true;
-    micBtn.classList.add("listening");
-    statusEl.textContent = "Listening...";
-  };
-  rec.onresult = (ev) => {
-    let out = "";
-    for (let i = 0; i < ev.results.length; i++) out += ev.results[i][0].transcript;
-    promptEl.value = baseText ? `${baseText} ${out.trim()}` : out.trim();
-    autoResizeTextarea();
-  };
-  rec.onerror = (ev) => {
-    const code = ev?.error || "error";
-    if (code === "not-allowed") {
-      statusEl.textContent = "Microphone permission denied.";
-    } else if (code === "no-speech") {
-      statusEl.textContent = "No speech detected.";
-    } else if (code !== "aborted") {
-      statusEl.textContent = `Voice input error (${code}).`;
+    if (!window.isSecureContext) {
+      statusEl.textContent = "Voice input requires HTTPS.";
+      return;
     }
-  };
-  rec.onend = () => {
-    listening = false;
-    rec = null;
-    micBtn.classList.remove("listening");
-    if (statusEl.textContent === "Listening...") statusEl.textContent = "";
-  };
-  rec.start();
-});
+    if (!SR) {
+      statusEl.textContent = "Voice-to-text is not supported in this browser.";
+      return;
+    }
+    if (listening && rec) {
+      stopSpeechRecognition();
+      return;
+    }
+    rec = new SR();
+    rec.lang = navigator.language || "en-US";
+    rec.interimResults = true;
+    const baseText = promptEl.value.trim();
+
+    rec.onstart = () => {
+      listening = true;
+      micBtn.classList.add("listening");
+      micBtn.setAttribute("aria-pressed", "true");
+      statusEl.textContent = "Listening...";
+    };
+    rec.onresult = (ev) => {
+      let out = "";
+      for (let i = 0; i < ev.results.length; i++) out += ev.results[i][0].transcript;
+      promptEl.value = baseText ? `${baseText} ${out.trim()}` : out.trim();
+      autoResizeTextarea();
+    };
+    rec.onerror = (ev) => {
+      const code = ev?.error || "error";
+      if (code === "not-allowed") {
+        statusEl.textContent = "Microphone permission denied.";
+      } else if (code === "no-speech") {
+        statusEl.textContent = "No speech detected.";
+      } else if (code !== "aborted") {
+        statusEl.textContent = `Voice input error (${code}).`;
+      }
+    };
+    rec.onend = () => {
+      const wasListeningStatus = statusEl.textContent === "Listening...";
+      stopSpeechRecognition();
+      if (wasListeningStatus) statusEl.textContent = "";
+    };
+    try {
+      rec.start();
+    } catch (_) {
+      stopSpeechRecognition();
+      statusEl.textContent = "Could not start microphone.";
+    }
+  });
+}
 
 state.chats = loadSessionChats();
 if (state.chats.length > 0) {
