@@ -63,7 +63,7 @@ LIVE_SEARCH_TRIGGERS = (
     "verdict", "union budget", "budget", "election", "elections",
     "prime minister", "president of", "chief minister", "governor of",
     "ceo of", "who is the", "what happened", "happening", "happened",
-    "geopolitics", "summit", "treaty", "isro", "nasa", "tech news",
+    "geopolitics", "summit", "treaty", "isro", "nasa", "tech news","cm", "chief minister of", "current cm", "incumbent", "who is currently",
 )
 
 NEWS_PRIORITY_TRIGGERS = (
