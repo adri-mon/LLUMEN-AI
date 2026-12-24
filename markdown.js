@@ -1,6 +1,25 @@
 const ALLOWED_IMAGE_DATA_RE = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
 const ALLOWED_EXTERNAL_URL_RE = /^https?:\/\//i;
 
+let domPurifyHookRegistered = false;
+
+function ensureDomPurifyHooks() {
+  if (domPurifyHookRegistered || !window.DOMPurify?.addHook) return;
+  window.DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+    if (node.tagName === "A") {
+      const href = node.getAttribute("href") || "";
+      if (ALLOWED_EXTERNAL_URL_RE.test(href)) {
+        node.setAttribute("target", "_blank");
+        node.setAttribute("rel", "noopener noreferrer");
+      } else {
+        node.removeAttribute("target");
+        node.removeAttribute("rel");
+      }
+    }
+  });
+  domPurifyHookRegistered = true;
+}
+
 export function isSafeImageSrc(src) {
   if (typeof src !== "string" || !src.trim()) return false;
   const trimmed = src.trim();
@@ -19,6 +38,7 @@ export function sanitizeMarkdown(markdownText, { copyIconSvg, checkIconSvg, onCo
   const holder = document.createElement("div");
 
   if (window.marked && window.DOMPurify) {
+    ensureDomPurifyHooks();
     const rawHtml = window.marked.parse(normalized, { gfm: true, breaks: true });
     holder.innerHTML = window.DOMPurify.sanitize(rawHtml, {
       ALLOWED_TAGS: [
