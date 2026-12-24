@@ -74,6 +74,51 @@ export function sanitizeMarkdown(markdownText, { copyIconSvg, checkIconSvg, onCo
     anchor.setAttribute("rel", "noopener noreferrer");
   });
 
+  const bareUrlRe = /\bhttps?:\/\/[^\s<>"')]+/gi;
+  const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
+  const textNodes = [];
+  let currentNode;
+  while ((currentNode = walker.nextNode())) {
+    const parent = currentNode.parentElement;
+    if (!parent || parent.closest("a, code, pre")) continue;
+    if (bareUrlRe.test(currentNode.nodeValue || "")) {
+      textNodes.push(currentNode);
+    }
+    bareUrlRe.lastIndex = 0;
+  }
+
+  textNodes.forEach((node) => {
+    const text = node.nodeValue || "";
+    const frag = document.createDocumentFragment();
+    let lastIndex = 0;
+    bareUrlRe.lastIndex = 0;
+    let match;
+    while ((match = bareUrlRe.exec(text)) !== null) {
+      const rawUrl = match[0].replace(/[.,;:!?]+$/, "");
+      if (match.index > lastIndex) {
+        frag.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+      }
+      if (ALLOWED_EXTERNAL_URL_RE.test(rawUrl)) {
+        const a = document.createElement("a");
+        a.href = rawUrl;
+        a.textContent = rawUrl;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        frag.appendChild(a);
+      } else {
+        frag.appendChild(document.createTextNode(match[0]));
+      }
+      lastIndex = match.index + rawUrl.length;
+      if (match[0].length > rawUrl.length) {
+        frag.appendChild(document.createTextNode(match[0].slice(rawUrl.length)));
+      }
+    }
+    if (lastIndex < text.length) {
+      frag.appendChild(document.createTextNode(text.slice(lastIndex)));
+    }
+    node.replaceWith(frag);
+  });
+
   holder.querySelectorAll("code").forEach((codeEl) => {
     if (!codeEl.closest("pre")) {
       codeEl.classList.add("inline-code");
