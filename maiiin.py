@@ -1,12 +1,14 @@
-'''import base64
+import base64
 import io
 import json
 import os
 import re
 import time
+import xml.etree.ElementTree as ET
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
+from urllib.parse import quote_plus
 
 import requests
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
@@ -16,12 +18,6 @@ from pydantic import BaseModel, Field
 from pypdf import PdfReader
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
-
-try:
-    from ddgs import DDGS
-    DDGS_AVAILABLE = True
-except ImportError:
-    DDGS_AVAILABLE = False
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # 8 MB
 MAX_REQUEST_BODY_BYTES = 5 * 1024 * 1024  # 5 MB JSON request guard
@@ -35,10 +31,15 @@ RATE_LIMIT_WINDOW_SEC = 60
 
 # Live current affairs / web search configuration
 IST_TZ = timezone(timedelta(hours=5, minutes=30))
-DDGS_REGION = os.environ.get("DDGS_REGION", "in-en").strip() or "in-en"
-DDGS_TIMEOUT_SEC = 8
-MAX_WEB_SNIPPET_CHARS = 360
+GOOGLE_NEWS_HL = os.environ.get("GOOGLE_NEWS_HL", "en-IN").strip() or "en-IN"
+GOOGLE_NEWS_GL = os.environ.get("GOOGLE_NEWS_GL", "IN").strip() or "IN"
+GOOGLE_NEWS_CEID = os.environ.get("GOOGLE_NEWS_CEID", "IN:en").strip() or "IN:en"
+JINA_READER_TIMEOUT_SEC = 6
+MAX_JINA_EXCERPT_CHARS = 900
+MAX_WEB_SNIPPET_CHARS = 500
 MAX_WEB_RESULTS_TOTAL = 8
+
+USER_AGENT = "LLUMEN-AI/1.3 (https://adri-mon.github.io/LLUMEN-AI/)"
 
 LIVE_SEARCH_TRIGGERS = (
     "latest", "new update", "update", "updates", "news", "headline", "headlines",
@@ -78,21 +79,12 @@ NEWS_PRIORITY_TRIGGERS = (
     "summit", "isro", "supreme court", "verdict",
 )
 
-RECENT_WEEK_TRIGGERS = (
-    "today", "today's", "todays", "yesterday", "breaking",
-    "right now", "live score", "this week", "headline", "headlines",
-)
-
 LIVE_SEARCH_RE = re.compile(
     r"\b(?:" + "|".join(re.escape(term) for term in LIVE_SEARCH_TRIGGERS) + r")\b",
     re.IGNORECASE,
 )
 NEWS_PRIORITY_RE = re.compile(
     r"\b(?:" + "|".join(re.escape(term) for term in NEWS_PRIORITY_TRIGGERS) + r")\b",
-    re.IGNORECASE,
-)
-RECENT_WEEK_RE = re.compile(
-    r"\b(?:" + "|".join(re.escape(term) for term in RECENT_WEEK_TRIGGERS) + r")\b",
     re.IGNORECASE,
 )
 
@@ -108,7 +100,7 @@ ALLOWED_IMAGE_PREFIXES = (
     "data:image/gif;base64,",
 )
 
-app = FastAPI(title="LLUMEN AI Backend", version="1.2.0")
+app = FastAPI(title="LLUMEN AI Backend", version="1.3.0")
 
 allowed_origins = [
     o.strip().rstrip("/")
@@ -152,7 +144,7 @@ retry_strategy = Retry(
     total=2,
     backoff_factor=0.5,
     status_forcelist=[429, 502, 503, 504],
-    allowed_methods=["POST"],
+    allowed_methods=["GET", "POST"],
 )
 adapter = HTTPAdapter(pool_connections=16, pool_maxsize=32, max_retries=retry_strategy)
 http_session.mount("https://", adapter)
@@ -203,7 +195,13 @@ def clean_inline_text(value: Any, max_len: int = MAX_WEB_SNIPPET_CHARS) -> str:
 
 def is_safe_http_url(url: str) -> bool:
     lower = url.strip().lower()
-    return lower.startswith(("https://", "http://")) and not any(ch in url for ch in ('"', "'", "<", ">", "\n", "\r"))
+    return lower.startswith(("https://", "http://")) and not any(
+        ch in url for ch in ('"', "'", "<", ">", "\n", "\r")
+    )
+
+
+def is_google_news_redirect(url: str) -> bool:
+    return "news.google.com/rss/articles/" in url or "news.google.com/articles/" in url
 
 
 def get_live_datetime_context() -> dict[str, str]:
@@ -246,8 +244,81 @@ def build_search_query(prompt_text: str, current_year: str, month_year: str) -> 
     return cleaned
 
 
+def fetch_google_news_rss(query: str, max_results: int = 6) -> tuple[list[str], str]:
+    """Primary 100% free, zero-key India-regional news feed; returns (entries, first_direct_url)."""
+    entries: list[str] = []
+    first_direct_url = ""
+    try:
+        rss_url = (
+            f"https://news.google.com/rss/search?"
+            f"q={quote_plus(query)}&hl={quote_plus(GOOGLE_NEWS_HL)}"
+            f"&gl={quote_plus(GOOGLE_NEWS_GL)}&ceid={quote_plus(GOOGLE_NEWS_CEID)}"
+        )
+        res = http_session.get(
+            rss_url,
+            headers={"User-Agent": USER_AGENT},
+            timeout=(3, 6),
+        )
+        res.raise_for_status()
+        root = ET.fromstring(res.text)
+        items = root.findall("./channel/item")[:max_results]
+        seen_titles: set[str] = set()
+
+        for item in items:
+            title = clean_inline_text(item.findtext("title") or "", 180)
+            link = clean_inline_text(item.findtext("link") or "", 500)
+            pub_date = clean_inline_text(item.findtext("pubDate") or "", 45)
+            source = clean_inline_text(item.findtext("source") or "", 60)
+
+            if title and title.lower() in seen_titles:
+                continue
+            if title:
+                seen_titles.add(title.lower())
+
+            safe_link = link if is_safe_http_url(link) else ""
+            if safe_link and not first_direct_url and not is_google_news_redirect(safe_link):
+                first_direct_url = safe_link
+
+            meta_parts = [p for p in (source, pub_date) if p]
+            tag = f"[News | {' | '.join(meta_parts)}]" if meta_parts else "[News]"
+            if title:
+                suffix = f" ({safe_link})" if safe_link else ""
+                entries.append(f"- {tag} {title}{suffix}")
+    except Exception as exc:
+        print(f"[LLUMEN] Google News RSS skipped: {type(exc).__name__}")
+    return entries, first_direct_url
+
+
+def fetch_jina_reader_excerpt(target_url: str) -> str:
+    """Fetches clean Markdown from r.jina.ai for extra context on a single top URL."""
+    if not target_url or not is_safe_http_url(target_url) or is_google_news_redirect(target_url):
+        return ""
+    headers = {
+        "User-Agent": USER_AGENT,
+        "X-Return-Format": "markdown",
+    }
+    jina_key = os.environ.get("JINA_API_KEY", "").strip()
+    if jina_key:
+        headers["Authorization"] = f"Bearer {jina_key}"
+
+    try:
+        res = http_session.get(
+            f"https://r.jina.ai/{target_url}",
+            headers=headers,
+            timeout=(3, JINA_READER_TIMEOUT_SEC),
+        )
+        res.raise_for_status()
+        excerpt = clean_inline_text(res.text, MAX_JINA_EXCERPT_CHARS)
+        if not excerpt:
+            return ""
+        return f"- [Reader Excerpt] {excerpt} ({target_url})"
+    except Exception as exc:
+        print(f"[LLUMEN] Jina Reader skipped: {type(exc).__name__}")
+        return ""
+
+
 def fetch_wikipedia_fallback(query: str) -> list[str]:
-    """Zero-key Wikipedia search + REST summary fallback for reliable cloud-IP lookups."""
+    """Zero-key Wikipedia fallback for officeholders, institutions, and factual lookups."""
     try:
         search_res = http_session.get(
             "https://en.wikipedia.org/w/api.php",
@@ -256,35 +327,38 @@ def fetch_wikipedia_fallback(query: str) -> list[str]:
                 "list": "search",
                 "srsearch": query,
                 "format": "json",
-                "srlimit": 2,
+                "srlimit": 3,
             },
-            headers={"User-Agent": "LLUMEN-AI/1.2 (https://adri-mon.github.io/LLUMEN-AI/)"},
-            timeout=6,
+            headers={"User-Agent": USER_AGENT},
+            timeout=(3, 6),
         )
         search_res.raise_for_status()
         hits = search_res.json().get("query", {}).get("search", [])
         results: list[str] = []
         for hit in hits:
             title = clean_inline_text(hit.get("title") or "", 140)
+            snippet = clean_inline_text(re.sub(r"<[^>]+>", "", hit.get("snippet") or ""), 300)
             if not title:
                 continue
             sum_res = http_session.get(
-                f"https://en.wikipedia.org/api/rest_v1/page/summary/{requests.utils.quote(title)}",
-                headers={"User-Agent": "LLUMEN-AI/1.2 (https://adri-mon.github.io/LLUMEN-AI/)"},
-                timeout=6,
+                f"https://en.wikipedia.org/api/rest_v1/page/summary/{quote_plus(title)}",
+                headers={"User-Agent": USER_AGENT},
+                timeout=(3, 6),
             )
+            extract = ""
+            page_url = f"https://en.wikipedia.org/wiki/{quote_plus(title.replace(' ', '_'))}"
             if sum_res.ok:
                 data = sum_res.json()
-                extract = clean_inline_text(data.get("extract") or "", MAX_WEB_SNIPPET_CHARS)
-                page_url = clean_inline_text(
+                extract = clean_inline_text(data.get("extract") or "", 700)
+                raw_url = clean_inline_text(
                     data.get("content_urls", {}).get("desktop", {}).get("page", ""),
                     500,
                 )
-                if page_url and not is_safe_http_url(page_url):
-                    page_url = ""
-                if extract:
-                    suffix = f" ({page_url})" if page_url else ""
-                    results.append(f"- [Wikipedia] {title}: {extract}{suffix}")
+                if raw_url and is_safe_http_url(raw_url):
+                    page_url = raw_url
+            combined = f"{extract} | Search match: {snippet}" if snippet else extract
+            if combined:
+                results.append(f"- [Wikipedia] {title}: {combined} ({page_url})")
         return results
     except Exception as exc:
         print(f"[LLUMEN] Wikipedia fallback skipped: {type(exc).__name__}")
@@ -295,81 +369,29 @@ def fetch_live_web_context(
     prompt_text: str,
     current_year: str,
     month_year: str,
-    max_news: int = 5,
-    max_web: int = 5,
+    max_news: int = 6,
 ) -> tuple[str, int]:
-    """Fetches live current affairs and web snippets via ddgs with Wikipedia fallback."""
+    """Fetches recent events via Google News RSS + optional Jina Reader, with Wikipedia fallback."""
     query = build_search_query(prompt_text, current_year, month_year)
     if not query:
         return "", 0
 
     want_news = bool(NEWS_PRIORITY_RE.search(prompt_text))
-    news_timelimit = "w" if RECENT_WEEK_RE.search(prompt_text) else "m"
+    entries, top_direct_url = fetch_google_news_rss(query, max_results=max_news)
 
-    entries: list[str] = []
-    seen_urls: set[str] = set()
+    # Optional extra context from Jina Reader only when a direct top link is available
+    if entries and top_direct_url and want_news:
+        excerpt = fetch_jina_reader_excerpt(top_direct_url)
+        if excerpt:
+            entries.append(excerpt)
 
-    if DDGS_AVAILABLE:
-        # 1. Fetch fresh news articles first for current affairs & live updates
-        if want_news:
-            try:
-                news_results = DDGS(timeout=DDGS_TIMEOUT_SEC).news(
-                    query,
-                    region=DDGS_REGION,
-                    safesearch="moderate",
-                    timelimit=news_timelimit,
-                    max_results=max_news,
-                    backend="auto",
-                )
-                for item in news_results or []:
-                    url = clean_inline_text(item.get("url") or item.get("href") or "", 500)
-                    if url and not is_safe_http_url(url):
-                        url = ""
-                    if url and url in seen_urls:
-                        continue
-                    if url:
-                        seen_urls.add(url)
-
-                    title = clean_inline_text(item.get("title") or "", 180)
-                    body = clean_inline_text(item.get("body") or "", MAX_WEB_SNIPPET_CHARS)
-                    date_val = clean_inline_text(item.get("date") or "", 40)
-                    source = clean_inline_text(item.get("source") or "", 60)
-                    meta = " | ".join(part for part in (source, date_val) if part)
-                    tag = f"[News | {meta}]" if meta else "[News]"
-                    if title or body:
-                        suffix = f" ({url})" if url else ""
-                        entries.append(f"- {tag} {title}: {body}{suffix}")
-            except Exception as exc:
-                print(f"[LLUMEN] DDGS news lookup skipped: {type(exc).__name__}")
-
-        # 2. Fetch live multi-engine web results (official portals, schedules, live facts)
-        try:
-            text_results = DDGS(timeout=DDGS_TIMEOUT_SEC).text(
-                query,
-                region=DDGS_REGION,
-                safesearch="moderate",
-                max_results=max_web,
-                backend="auto",
-            )
-            for item in text_results or []:
-                url = clean_inline_text(item.get("href") or item.get("url") or "", 500)
-                if url and not is_safe_http_url(url):
-                    url = ""
-                if url and url in seen_urls:
-                    continue
-                if url:
-                    seen_urls.add(url)
-
-                title = clean_inline_text(item.get("title") or "", 180)
-                body = clean_inline_text(item.get("body") or "", MAX_WEB_SNIPPET_CHARS)
-                if title or body:
-                    suffix = f" ({url})" if url else ""
-                    entries.append(f"- [Web] {title}: {body}{suffix}")
-        except Exception as exc:
-            print(f"[LLUMEN] DDGS text lookup skipped: {type(exc).__name__}")
-
-    # 3. Fallback to Wikipedia REST summary API if ddgs returned nothing
-    if not entries:
+    # Fallback to Wikipedia for officeholders, institutions, or if RSS returned nothing
+    lower_prompt = prompt_text.lower()
+    needs_wiki_office_check = any(
+        k in lower_prompt
+        for k in ("cm", "chief minister", "prime minister", "president", "governor", "ceo", "incumbent")
+    )
+    if not entries or needs_wiki_office_check:
         entries.extend(fetch_wikipedia_fallback(prompt_text))
 
     final_entries = entries[:MAX_WEB_RESULTS_TOTAL]
@@ -398,7 +420,7 @@ def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "current_time_ist": dt["ist_full"],
-        "live_web_search": DDGS_AVAILABLE,
+        "live_web_search": True,
     }
 
 
@@ -455,7 +477,7 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
 
     dt = get_live_datetime_context()
 
-    # Fetch live current affairs & web knowledge via ddgs (+ Wikipedia fallback) when relevant
+    # Fetch live current affairs via Google News RSS + optional Jina Reader + Wikipedia fallback
     live_web_context = ""
     web_sources_count = 0
     if should_search_web(payload.message, enabled=payload.web_search, has_image=has_image):
@@ -546,4 +568,4 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
         raise HTTPException(status_code=502, detail="Unable to reach the model right now.")
     except Exception as exc:
         print(f"[LLUMEN] Chat error: {type(exc).__name__}")
-        raise HTTPException(status_code=502, detail="Unable to reach the model right now.")'''
+        raise HTTPException(status_code=502, detail="Unable to reach the model right now.")
