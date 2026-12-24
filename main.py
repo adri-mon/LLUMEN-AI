@@ -48,7 +48,7 @@ LIVE_SEARCH_TRIGGERS = (
     "schedule", "timetable", "exam date", "exam dates", "deadline",
     "registration", "application form", "admit card", "result", "results",
     "cutoff", "cut off", "jee", "wbjee", "neet", "cbse", "isc", "icse",
-    "upsc", "gate", "cuet", "nta",
+    "upsc", "gate", "cuet", "nta","West Bengal election ",
     "live score", "match score", "cricket match", "football match",
     "tournament", "who won", "winner", "champion", "ipl", "world cup",
     "olympics", "fifa", "uefa",
