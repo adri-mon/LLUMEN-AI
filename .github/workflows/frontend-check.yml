@@ -11,21 +11,47 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+
       - name: Verify required GitHub Pages files
         run: |
-          test -f index.html
-          test -f styles.css
-          test -f markdown.js
-          test -f app.js
+          for f in index.html styles.css markdown.js app.js; do
+            if [ ! -f "$f" ]; then
+              echo "Missing required file: $f" >&2
+              exit 1
+            fi
+          done
+
       - name: Check JS module syntax
         run: |
           node --check markdown.js
           node --check app.js
-      - name: Check relative asset links and SRI on marked
+
+      - name: Check relative asset links and SRI attributes
         run: |
-          grep -q 'href="./styles.css"' index.html
-          grep -q 'src="./app.js"' index.html
-          grep -q 'integrity="sha384-' index.html
+          failed=0
+
+          if ! grep -qE 'href=["'\'']\./styles\.css["'\'']' index.html; then
+            echo "ERROR: Missing relative stylesheet link ./styles.css in index.html" >&2
+            failed=1
+          fi
+
+          if ! grep -qE 'src=["'\'']\./app\.js["'\'']' index.html; then
+            echo "ERROR: Missing relative module script ./app.js in index.html" >&2
+            failed=1
+          fi
+
+          if ! grep -q 'marked@14\.1\.3/marked\.min\.js' index.html; then
+            echo "ERROR: Expected marked@14.1.3/marked.min.js in index.html" >&2
+            failed=1
+          fi
+
+          if ! grep -qE 'integrity=["'\'']sha384-[A-Za-z0-9+/=]+' index.html; then
+            echo "ERROR: Missing sha384 SRI integrity attribute in index.html" >&2
+            failed=1
+          fi
+
+          exit "$failed"
