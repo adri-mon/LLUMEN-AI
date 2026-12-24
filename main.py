@@ -1,4 +1,4 @@
-import base64
+'''import base64
 import io
 import json
 import os
@@ -546,4 +546,4 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
         raise HTTPException(status_code=502, detail="Unable to reach the model right now.")
     except Exception as exc:
         print(f"[LLUMEN] Chat error: {type(exc).__name__}")
-        raise HTTPException(status_code=502, detail="Unable to reach the model right now.")
+        raise HTTPException(status_code=502, detail="Unable to reach the model right now.")'''
