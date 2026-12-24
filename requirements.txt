@@ -3,3 +3,4 @@ uvicorn[standard]>=0.30.0
 python-multipart>=0.0.9
 requests>=2.32.0
 pypdf>=4.2.0
+ddgs>=9.16.0
