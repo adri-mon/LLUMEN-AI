@@ -2,6 +2,7 @@ import { isSafeImageSrc, sanitizeMarkdown } from "./markdown.js";
 
 const BACKEND_URL = "https://llumen-ai.onrender.com";
 const SESSION_CHATS_KEY = "llumen_tab_chats_v1";
+const THEME_STORAGE_KEY = "llumen_theme";
 const MAX_STORED_CHATS = 20;
 const MAX_HISTORY_TURNS = 24;
 const MAX_MESSAGE_CHARS = 8000;
@@ -9,6 +10,7 @@ const MAX_DOCUMENT_CONTEXT_CHARS = 30000;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
 const MAX_IMAGE_DATA_URL_CHARS = 3_500_000;
 const ATTACH_TIMEOUT_MS = 30000;
+const CHAT_TIMEOUT_MS = 90000;
 const COLD_START_HINT_MS = 4500;
 
 const COPY_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
@@ -52,12 +54,25 @@ const state = {
   activeAbort: null,
 };
 
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+let listening = false;
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const isBoundedSafeImageSrc = (src) =>
+const stopSpeechRecognition = () => {
+  if (rec && listening) {
+    try { rec.stop(); } catch (_) {}
+  }
+  listening = false;
+  rec = null;
+  micBtn.classList.remove("listening");
+};
+
+const isBoundedSafeImageSrc = (src, { allowBlob = true } = {}) =>
   typeof src === "string" &&
   src.length <= MAX_IMAGE_DATA_URL_CHARS &&
-  isSafeImageSrc(src);
+  isSafeImageSrc(src, { allowBlob });
 
 const deriveChatTitle = (history) => {
   const firstUser = history.find((m) => m.role === "user");
@@ -66,13 +81,15 @@ const deriveChatTitle = (history) => {
   return clean.length > 34 ? `${clean.slice(0, 34)}…` : (clean || "New chat");
 };
 
-const sanitizeHistoryEntry = (entry) => {
+const sanitizeHistoryEntry = (entry, { persistSafe = true } = {}) => {
   if (!entry || typeof entry !== "object") return null;
   const role = entry.role === "user" || entry.role === "assistant" ? entry.role : null;
   if (!role || typeof entry.content !== "string") return null;
   const content = entry.content.slice(0, MAX_MESSAGE_CHARS * 4);
   const safeImage =
-    role === "user" && typeof entry.imageDataUrl === "string" && isBoundedSafeImageSrc(entry.imageDataUrl)
+    role === "user" &&
+    typeof entry.imageDataUrl === "string" &&
+    isBoundedSafeImageSrc(entry.imageDataUrl, { allowBlob: !persistSafe })
       ? entry.imageDataUrl
       : null;
   return {
@@ -86,7 +103,7 @@ const sanitizeChatRecord = (chat) => {
   if (!chat || typeof chat !== "object") return null;
   const id = typeof chat.id === "string" && chat.id.trim() ? chat.id.slice(0, 80) : `chat_${Date.now()}`;
   const history = Array.isArray(chat.history)
-    ? chat.history.map(sanitizeHistoryEntry).filter(Boolean).slice(-MAX_HISTORY_TURNS * 2)
+    ? chat.history.map((m) => sanitizeHistoryEntry(m, { persistSafe: true })).filter(Boolean).slice(-MAX_HISTORY_TURNS * 2)
     : [];
   if (!history.length) return null;
   const title =
@@ -182,7 +199,7 @@ const saveSessionChats = () => {
 };
 
 const syncCurrentChatToSession = () => {
-  const snapshot = state.history.map(sanitizeHistoryEntry).filter(Boolean);
+  const snapshot = state.history.map((m) => sanitizeHistoryEntry(m, { persistSafe: true })).filter(Boolean);
   if (!snapshot.length) {
     state.chats = state.chats.filter((c) => c.id !== state.activeChatId);
     saveSessionChats();
@@ -204,6 +221,15 @@ const syncCurrentChatToSession = () => {
   state.chats.sort((a, b) => b.updatedAt - a.updatedAt);
   saveSessionChats();
   renderHistoryList();
+};
+
+const clearAttachmentsState = () => {
+  state.documentContext = "";
+  state.pdfAttached = false;
+  state.pdfName = "";
+  state.pendingImageDataUrl = null;
+  state.pendingImageName = "";
+  renderAttachments();
 };
 
 const setMenuOpen = (open) => {
@@ -231,18 +257,15 @@ const renderHistoryList = () => {
     openBtn.title = chat.title || "New chat";
     openBtn.addEventListener("click", () => {
       if (state.activeAbort) state.activeAbort.abort();
+      stopSpeechRecognition();
       state.activeRequestChatId = null;
       state.activePendingRow = null;
       state.activeChatId = chat.id;
       state.history = Array.isArray(chat.history)
-        ? chat.history.map(sanitizeHistoryEntry).filter(Boolean)
+        ? chat.history.map((m) => sanitizeHistoryEntry(m, { persistSafe: false })).filter(Boolean)
         : [];
-      state.documentContext = "";
-      state.pdfAttached = false;
-      state.pdfName = "";
-      state.pendingImageDataUrl = null;
-      state.pendingImageName = "";
-      renderAttachments();
+      clearAttachmentsState();
+      statusEl.textContent = "";
       renderMessages();
       renderHistoryList();
       setMenuOpen(false);
@@ -260,10 +283,13 @@ const renderHistoryList = () => {
       saveSessionChats();
       if (state.activeChatId === chat.id) {
         if (state.activeAbort) state.activeAbort.abort();
+        stopSpeechRecognition();
         state.activeRequestChatId = null;
         state.activePendingRow = null;
         state.activeChatId = `chat_${Date.now()}`;
         state.history = [];
+        clearAttachmentsState();
+        statusEl.textContent = "";
         renderMessages();
       }
       renderHistoryList();
@@ -374,7 +400,7 @@ const setTheme = (dark) => {
   htmlEl.classList.toggle("dark-mode", dark);
   themeIcon.textContent = dark ? "☀️" : "🌙";
   themeLabel.textContent = dark ? "Light mode" : "Dark mode";
-  try { localStorage.setItem("llumen_theme", dark ? "dark" : "light"); } catch (_) {}
+  try { localStorage.setItem(THEME_STORAGE_KEY, dark ? "dark" : "light"); } catch (_) {}
 };
 
 const buildCopyButton = (content) => {
@@ -519,8 +545,13 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") setMenuOpen(false);
 });
 
+window.addEventListener("beforeunload", () => {
+  if (state.activeAbort) state.activeAbort.abort();
+  stopSpeechRecognition();
+});
+
 try {
-  setTheme(localStorage.getItem("llumen_theme") === "dark");
+  setTheme(localStorage.getItem(THEME_STORAGE_KEY) === "dark");
 } catch (_) {
   setTheme(false);
 }
@@ -532,11 +563,13 @@ themeBtn.addEventListener("click", () => {
 
 clearHistoryBtn.addEventListener("click", () => {
   if (state.activeAbort) state.activeAbort.abort();
+  stopSpeechRecognition();
   state.activeRequestChatId = null;
   state.activePendingRow = null;
   state.chats = [];
   state.history = [];
   state.activeChatId = `chat_${Date.now()}`;
+  clearAttachmentsState();
   try { sessionStorage.removeItem(SESSION_CHATS_KEY); } catch (_) {}
   renderMessages();
   renderHistoryList();
@@ -546,17 +579,13 @@ clearHistoryBtn.addEventListener("click", () => {
 
 newChatBtn.addEventListener("click", () => {
   if (state.activeAbort) state.activeAbort.abort();
+  stopSpeechRecognition();
   state.activeRequestChatId = null;
   state.activePendingRow = null;
   syncCurrentChatToSession();
   state.activeChatId = `chat_${Date.now()}`;
   state.history = [];
-  state.documentContext = "";
-  state.pdfAttached = false;
-  state.pdfName = "";
-  state.pendingImageDataUrl = null;
-  state.pendingImageName = "";
-  renderAttachments();
+  clearAttachmentsState();
   promptEl.value = "";
   autoResizeTextarea();
   statusEl.textContent = "";
@@ -680,6 +709,8 @@ formEl.addEventListener("submit", async (e) => {
   const text = promptEl.value.trim().slice(0, MAX_MESSAGE_CHARS);
   if (!text && !state.pendingImageDataUrl) return;
 
+  stopSpeechRecognition();
+
   const userPrompt = text || "Describe and analyze this image.";
   const imageToSend = state.pendingImageDataUrl && isBoundedSafeImageSrc(state.pendingImageDataUrl)
     ? state.pendingImageDataUrl
@@ -711,7 +742,7 @@ formEl.addEventListener("submit", async (e) => {
       setStreamActivity("Waking up Render backend", requestChatId);
     }
   }, COLD_START_HINT_MS);
-  const timeoutId = setTimeout(() => controller.abort(), 90000);
+  const timeoutId = setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
   state.activeAbort = controller;
 
   let fullReply = "";
@@ -828,16 +859,13 @@ promptEl.addEventListener("keydown", (e) => {
   }
 });
 
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
-let listening = false;
 micBtn.addEventListener("click", () => {
   if (!SR) {
     statusEl.textContent = "Voice-to-text is not supported in this browser.";
     return;
   }
   if (listening && rec) {
-    rec.stop();
+    stopSpeechRecognition();
     return;
   }
   rec = new SR();
@@ -879,7 +907,7 @@ state.chats = loadSessionChats();
 if (state.chats.length > 0) {
   state.activeChatId = state.chats[0].id;
   state.history = Array.isArray(state.chats[0].history)
-    ? state.chats[0].history.map(sanitizeHistoryEntry).filter(Boolean)
+    ? state.chats[0].history.map((m) => sanitizeHistoryEntry(m, { persistSafe: false })).filter(Boolean)
     : [];
   renderMessages();
 }
