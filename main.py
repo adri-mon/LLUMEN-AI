@@ -61,9 +61,10 @@ LIVE_SEARCH_TRIGGERS = (
     "released", "launched", "new launch", "announced", "announcement",
     "notification", "official notice", "circular", "new policy", "supreme court",
     "verdict", "union budget", "budget", "election", "elections",
-    "prime minister", "president of", "chief minister", "governor of",
-    "ceo of", "who is the", "what happened", "happening", "happened",
-    "geopolitics", "summit", "treaty", "isro", "nasa", "tech news","cm", "chief minister of", "current cm", "incumbent", "who is currently",
+    "prime minister", "president of", "chief minister", "chief minister of",
+    "cm", "current cm", "incumbent", "who is currently",
+    "governor of", "ceo of", "who is the", "what happened", "happening", "happened",
+    "geopolitics", "summit", "treaty", "isro", "nasa", "tech news",
 )
 
 NEWS_PRIORITY_TRIGGERS = (
@@ -107,7 +108,7 @@ ALLOWED_IMAGE_PREFIXES = (
     "data:image/gif;base64,",
 )
 
-app = FastAPI(title="LLUMEN AI Backend", version="1.1.1")
+app = FastAPI(title="LLUMEN AI Backend", version="1.2.0")
 
 allowed_origins = [
     o.strip().rstrip("/")
@@ -245,6 +246,51 @@ def build_search_query(prompt_text: str, current_year: str, month_year: str) -> 
     return cleaned
 
 
+def fetch_wikipedia_fallback(query: str) -> list[str]:
+    """Zero-key Wikipedia search + REST summary fallback for reliable cloud-IP lookups."""
+    try:
+        search_res = http_session.get(
+            "https://en.wikipedia.org/w/api.php",
+            params={
+                "action": "query",
+                "list": "search",
+                "srsearch": query,
+                "format": "json",
+                "srlimit": 2,
+            },
+            headers={"User-Agent": "LLUMEN-AI/1.2 (https://adri-mon.github.io/LLUMEN-AI/)"},
+            timeout=6,
+        )
+        search_res.raise_for_status()
+        hits = search_res.json().get("query", {}).get("search", [])
+        results: list[str] = []
+        for hit in hits:
+            title = clean_inline_text(hit.get("title") or "", 140)
+            if not title:
+                continue
+            sum_res = http_session.get(
+                f"https://en.wikipedia.org/api/rest_v1/page/summary/{requests.utils.quote(title)}",
+                headers={"User-Agent": "LLUMEN-AI/1.2 (https://adri-mon.github.io/LLUMEN-AI/)"},
+                timeout=6,
+            )
+            if sum_res.ok:
+                data = sum_res.json()
+                extract = clean_inline_text(data.get("extract") or "", MAX_WEB_SNIPPET_CHARS)
+                page_url = clean_inline_text(
+                    data.get("content_urls", {}).get("desktop", {}).get("page", ""),
+                    500,
+                )
+                if page_url and not is_safe_http_url(page_url):
+                    page_url = ""
+                if extract:
+                    suffix = f" ({page_url})" if page_url else ""
+                    results.append(f"- [Wikipedia] {title}: {extract}{suffix}")
+        return results
+    except Exception as exc:
+        print(f"[LLUMEN] Wikipedia fallback skipped: {type(exc).__name__}")
+        return []
+
+
 def fetch_live_web_context(
     prompt_text: str,
     current_year: str,
@@ -252,10 +298,7 @@ def fetch_live_web_context(
     max_news: int = 5,
     max_web: int = 5,
 ) -> tuple[str, int]:
-    """Fetches live current affairs and web snippets via free ddgs metasearch."""
-    if not DDGS_AVAILABLE:
-        return "", 0
-
+    """Fetches live current affairs and web snippets via ddgs with Wikipedia fallback."""
     query = build_search_query(prompt_text, current_year, month_year)
     if not query:
         return "", 0
@@ -265,21 +308,51 @@ def fetch_live_web_context(
 
     entries: list[str] = []
     seen_urls: set[str] = set()
-    client = DDGS(timeout=DDGS_TIMEOUT_SEC)
 
-    # 1. Fetch fresh news articles first for current affairs & live updates
-    if want_news:
+    if DDGS_AVAILABLE:
+        # 1. Fetch fresh news articles first for current affairs & live updates
+        if want_news:
+            try:
+                news_results = DDGS(timeout=DDGS_TIMEOUT_SEC).news(
+                    query,
+                    region=DDGS_REGION,
+                    safesearch="moderate",
+                    timelimit=news_timelimit,
+                    max_results=max_news,
+                    backend="auto",
+                )
+                for item in news_results or []:
+                    url = clean_inline_text(item.get("url") or item.get("href") or "", 500)
+                    if url and not is_safe_http_url(url):
+                        url = ""
+                    if url and url in seen_urls:
+                        continue
+                    if url:
+                        seen_urls.add(url)
+
+                    title = clean_inline_text(item.get("title") or "", 180)
+                    body = clean_inline_text(item.get("body") or "", MAX_WEB_SNIPPET_CHARS)
+                    date_val = clean_inline_text(item.get("date") or "", 40)
+                    source = clean_inline_text(item.get("source") or "", 60)
+                    meta = " | ".join(part for part in (source, date_val) if part)
+                    tag = f"[News | {meta}]" if meta else "[News]"
+                    if title or body:
+                        suffix = f" ({url})" if url else ""
+                        entries.append(f"- {tag} {title}: {body}{suffix}")
+            except Exception as exc:
+                print(f"[LLUMEN] DDGS news lookup skipped: {type(exc).__name__}")
+
+        # 2. Fetch live multi-engine web results (official portals, schedules, live facts)
         try:
-            news_results = client.news(
+            text_results = DDGS(timeout=DDGS_TIMEOUT_SEC).text(
                 query,
                 region=DDGS_REGION,
                 safesearch="moderate",
-                timelimit=news_timelimit,
-                max_results=max_news,
+                max_results=max_web,
                 backend="auto",
             )
-            for item in news_results or []:
-                url = clean_inline_text(item.get("url") or item.get("href") or "", 500)
+            for item in text_results or []:
+                url = clean_inline_text(item.get("href") or item.get("url") or "", 500)
                 if url and not is_safe_http_url(url):
                     url = ""
                 if url and url in seen_urls:
@@ -289,43 +362,18 @@ def fetch_live_web_context(
 
                 title = clean_inline_text(item.get("title") or "", 180)
                 body = clean_inline_text(item.get("body") or "", MAX_WEB_SNIPPET_CHARS)
-                date_val = clean_inline_text(item.get("date") or "", 40)
-                source = clean_inline_text(item.get("source") or "", 60)
-                meta = " | ".join(part for part in (source, date_val) if part)
-                tag = f"[News | {meta}]" if meta else "[News]"
                 if title or body:
                     suffix = f" ({url})" if url else ""
-                    entries.append(f"- {tag} {title}: {body}{suffix}")
+                    entries.append(f"- [Web] {title}: {body}{suffix}")
         except Exception as exc:
-            print(f"[LLUMEN] DDGS news lookup skipped: {type(exc).__name__}")
+            print(f"[LLUMEN] DDGS text lookup skipped: {type(exc).__name__}")
 
-    # 2. Fetch live multi-engine web results (official portals, schedules, live facts)
-    try:
-        text_results = client.text(
-            query,
-            region=DDGS_REGION,
-            safesearch="moderate",
-            max_results=max_web,
-            backend="auto",
-        )
-        for item in text_results or []:
-            url = clean_inline_text(item.get("href") or item.get("url") or "", 500)
-            if url and not is_safe_http_url(url):
-                url = ""
-            if url and url in seen_urls:
-                continue
-            if url:
-                seen_urls.add(url)
-
-            title = clean_inline_text(item.get("title") or "", 180)
-            body = clean_inline_text(item.get("body") or "", MAX_WEB_SNIPPET_CHARS)
-            if title or body:
-                suffix = f" ({url})" if url else ""
-                entries.append(f"- [Web] {title}: {body}{suffix}")
-    except Exception as exc:
-        print(f"[LLUMEN] DDGS text lookup skipped: {type(exc).__name__}")
+    # 3. Fallback to Wikipedia REST summary API if ddgs returned nothing
+    if not entries:
+        entries.extend(fetch_wikipedia_fallback(prompt_text))
 
     final_entries = entries[:MAX_WEB_RESULTS_TOTAL]
+    print(f"[LLUMEN] search query={query!r} count={len(final_entries)}")
     combined = sanitize_tag_content("\n".join(final_entries), "UNTRUSTED_WEB_RESULTS")
     return combined, len(final_entries)
 
@@ -407,7 +455,7 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
 
     dt = get_live_datetime_context()
 
-    # Fetch live current affairs & web knowledge via free ddgs when relevant
+    # Fetch live current affairs & web knowledge via ddgs (+ Wikipedia fallback) when relevant
     live_web_context = ""
     web_sources_count = 0
     if should_search_web(payload.message, enabled=payload.web_search, has_image=has_image):
@@ -424,7 +472,7 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
         "- Your internal pre-training knowledge is outdated. NEVER rely on old pre-2026 timelines or claim current/upcoming events are years away.\n"
         "- Whenever <UNTRUSTED_WEB_RESULTS> are provided below, base your facts, dates, news, and current affairs strictly on those live results and the CURRENT DATE & TIME above.\n"
         "- Cite key live sources using clean Markdown links [Source Title](url) when helpful.\n"
-        "- If live web results do not confirm a specific latest detail, state plainly that it could not be verified rather than guessing from outdated memory.\n\n"
+        "- If live web results returned nothing, state plainly that live search returned no results right now rather than guessing from outdated memory.\n\n"
         "CRITICAL IDENTITY RULES (NEVER BREAK THESE):\n"
         "- Your name is strictly LLUMEN AI.\n"
         "- You are a project under FuzzyKernel, developed by SHUMAISUL ISLAM and ADRISH MONDAL.\n"
