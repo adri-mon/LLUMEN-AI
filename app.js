@@ -7,7 +7,7 @@ const MAX_STORED_CHATS = 20;
 const MAX_HISTORY_TURNS = 24;
 const MAX_MESSAGE_CHARS = 8000;
 const MAX_DOCUMENT_CONTEXT_CHARS = 30000;
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_IMAGE_DATA_URL_CHARS = 3_500_000;
 const ATTACH_TIMEOUT_MS = 30000;
 const CHAT_TIMEOUT_MS = 90000;
@@ -66,7 +66,7 @@ const stopSpeechRecognition = () => {
   }
   listening = false;
   rec = null;
-  micBtn.classList.remove("listening");
+  micBtn?.classList.remove("listening");
 };
 
 const isBoundedSafeImageSrc = (src, { allowBlob = true } = {}) =>
@@ -92,11 +92,7 @@ const sanitizeHistoryEntry = (entry, { persistSafe = true } = {}) => {
     isBoundedSafeImageSrc(entry.imageDataUrl, { allowBlob: !persistSafe })
       ? entry.imageDataUrl
       : null;
-  return {
-    role,
-    content,
-    ...(safeImage ? { imageDataUrl: safeImage } : {}),
-  };
+  return { role, content, ...(safeImage ? { imageDataUrl: safeImage } : {}) };
 };
 
 const sanitizeChatRecord = (chat) => {
@@ -106,43 +102,34 @@ const sanitizeChatRecord = (chat) => {
     ? chat.history.map((m) => sanitizeHistoryEntry(m, { persistSafe: true })).filter(Boolean).slice(-MAX_HISTORY_TURNS * 2)
     : [];
   if (!history.length) return null;
-  const title =
-    typeof chat.title === "string" && chat.title.trim()
-      ? chat.title.trim().slice(0, 60)
-      : deriveChatTitle(history);
+  const title = typeof chat.title === "string" && chat.title.trim() ? chat.title.trim().slice(0, 60) : deriveChatTitle(history);
   const updatedAt = Number.isFinite(Number(chat.updatedAt)) ? Number(chat.updatedAt) : Date.now();
   return { id, title, updatedAt, history };
 };
 
 const buildBoundedPayloadHistory = (history) =>
-  history
-    .slice(-MAX_HISTORY_TURNS)
-    .map((m) => ({
-      role: m.role,
-      content: String(m.content || "").slice(0, MAX_MESSAGE_CHARS),
-    }));
+  history.slice(-MAX_HISTORY_TURNS).map((m) => ({
+    role: m.role,
+    content: String(m.content || "").slice(0, MAX_MESSAGE_CHARS),
+  }));
 
 const autoResizeTextarea = () => {
+  if (!promptEl) return;
   promptEl.style.height = "auto";
   promptEl.style.height = `${Math.min(promptEl.scrollHeight, 160)}px`;
 };
 
 const copyTextFallback = async (text) => {
   if (navigator.clipboard && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch (_) {}
+    try { await navigator.clipboard.writeText(text); return true; } catch (_) {}
   }
   const ta = document.createElement("textarea");
   ta.value = text;
   ta.setAttribute("readonly", "");
   ta.style.position = "fixed";
   ta.style.top = "-9999px";
-  ta.style.left = "-9999px";
   document.body.appendChild(ta);
   ta.select();
-  ta.setSelectionRange(0, ta.value.length);
   let ok = false;
   try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
   document.body.removeChild(ta);
@@ -162,7 +149,7 @@ const assertMarkdownDeps = () => {
   const missing = [];
   if (!window.marked) missing.push("marked");
   if (!window.DOMPurify) missing.push("DOMPurify");
-  if (missing.length) {
+  if (missing.length && statusEl) {
     statusEl.textContent = `Warning: ${missing.join(" & ")} failed to load; using safe plain-text fallback.`;
   }
 };
@@ -187,11 +174,8 @@ const saveSessionChats = () => {
         sessionStorage.setItem(SESSION_CHATS_KEY, JSON.stringify(list));
         return;
       } catch (err) {
-        if (err?.name === "QuotaExceededError") {
-          list = list.slice(0, -1);
-        } else {
-          return;
-        }
+        if (err?.name === "QuotaExceededError") list = list.slice(0, -1);
+        else return;
       }
     }
     sessionStorage.removeItem(SESSION_CHATS_KEY);
@@ -207,17 +191,9 @@ const syncCurrentChatToSession = () => {
     return;
   }
   const existingIdx = state.chats.findIndex((c) => c.id === state.activeChatId);
-  const entry = {
-    id: state.activeChatId,
-    title: deriveChatTitle(snapshot),
-    updatedAt: Date.now(),
-    history: snapshot,
-  };
-  if (existingIdx >= 0) {
-    state.chats[existingIdx] = entry;
-  } else {
-    state.chats.unshift(entry);
-  }
+  const entry = { id: state.activeChatId, title: deriveChatTitle(snapshot), updatedAt: Date.now(), history: snapshot };
+  if (existingIdx >= 0) state.chats[existingIdx] = entry;
+  else state.chats.unshift(entry);
   state.chats.sort((a, b) => b.updatedAt - a.updatedAt);
   saveSessionChats();
   renderHistoryList();
@@ -233,11 +209,13 @@ const clearAttachmentsState = () => {
 };
 
 const setMenuOpen = (open) => {
+  if (!menuPopover || !menuToggle) return;
   menuPopover.hidden = !open;
   menuToggle.setAttribute("aria-expanded", String(open));
 };
 
 const renderHistoryList = () => {
+  if (!historyListEl) return;
   historyListEl.replaceChildren();
   if (!state.chats.length) {
     const empty = document.createElement("div");
@@ -249,12 +227,10 @@ const renderHistoryList = () => {
   for (const chat of state.chats) {
     const row = document.createElement("div");
     row.className = `history-row${chat.id === state.activeChatId ? " active" : ""}`;
-
     const openBtn = document.createElement("button");
     openBtn.type = "button";
     openBtn.className = "history-open-btn";
     openBtn.textContent = chat.title || "New chat";
-    openBtn.title = chat.title || "New chat";
     openBtn.addEventListener("click", () => {
       if (state.activeAbort) state.activeAbort.abort();
       stopSpeechRecognition();
@@ -265,17 +241,14 @@ const renderHistoryList = () => {
         ? chat.history.map((m) => sanitizeHistoryEntry(m, { persistSafe: false })).filter(Boolean)
         : [];
       clearAttachmentsState();
-      statusEl.textContent = "";
+      if (statusEl) statusEl.textContent = "";
       renderMessages();
       renderHistoryList();
       setMenuOpen(false);
     });
-
     const delBtn = document.createElement("button");
     delBtn.type = "button";
     delBtn.className = "history-del-btn";
-    delBtn.setAttribute("aria-label", `Delete ${chat.title}`);
-    delBtn.title = "Delete chat";
     delBtn.textContent = "×";
     delBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -289,12 +262,11 @@ const renderHistoryList = () => {
         state.activeChatId = `chat_${Date.now()}`;
         state.history = [];
         clearAttachmentsState();
-        statusEl.textContent = "";
+        if (statusEl) statusEl.textContent = "";
         renderMessages();
       }
       renderHistoryList();
     });
-
     row.appendChild(openBtn);
     row.appendChild(delBtn);
     historyListEl.appendChild(row);
@@ -302,59 +274,34 @@ const renderHistoryList = () => {
 };
 
 const syncSendButtonState = () => {
+  if (!sendBtn) return;
   if (state.isGenerating) {
     sendBtn.type = "button";
     sendBtn.classList.add("stopping");
     sendBtn.setAttribute("aria-label", "Stop generating");
-    sendBtn.title = "Stop";
     sendBtn.innerHTML = STOP_ICON_SVG;
   } else {
     sendBtn.type = "submit";
     sendBtn.classList.remove("stopping");
     sendBtn.setAttribute("aria-label", "Send");
-    sendBtn.title = "Send";
     sendBtn.innerHTML = SEND_ICON_SVG;
   }
 };
 
 const renderAttachments = () => {
+  if (!attachmentBarEl) return;
   attachmentBarEl.replaceChildren();
   const chips = [];
-
   if (state.pdfAttached || state.documentContext) {
-    chips.push({
-      kind: "PDF",
-      name: state.pdfName || "Attached PDF",
-      imageDataUrl: null,
-      onRemove: () => {
-        state.documentContext = "";
-        state.pdfAttached = false;
-        state.pdfName = "";
-        statusEl.textContent = "";
-        renderAttachments();
-      },
-    });
+    chips.push({ kind: "PDF", name: state.pdfName || "Attached PDF", onRemove: () => { clearAttachmentsState(); if (statusEl) statusEl.textContent = ""; } });
   }
-
   if (state.pendingImageDataUrl && isBoundedSafeImageSrc(state.pendingImageDataUrl)) {
-    chips.push({
-      kind: "IMAGE",
-      name: state.pendingImageName || "Attached image",
-      imageDataUrl: state.pendingImageDataUrl,
-      onRemove: () => {
-        state.pendingImageDataUrl = null;
-        state.pendingImageName = "";
-        statusEl.textContent = "";
-        renderAttachments();
-      },
-    });
+    chips.push({ kind: "IMAGE", name: state.pendingImageName || "Attached image", imageDataUrl: state.pendingImageDataUrl, onRemove: () => { state.pendingImageDataUrl = null; state.pendingImageName = ""; renderAttachments(); } });
   }
-
   attachmentBarEl.hidden = chips.length === 0;
   for (const c of chips) {
     const chip = document.createElement("div");
     chip.className = c.kind === "PDF" ? "attachment-chip pdf" : "attachment-chip";
-
     if (c.imageDataUrl) {
       const thumb = document.createElement("img");
       thumb.className = "attachment-thumb";
@@ -367,39 +314,27 @@ const renderAttachments = () => {
       docIcon.innerHTML = PDF_ICON_SVG;
       chip.appendChild(docIcon);
     }
-
-    const kind = document.createElement("span");
-    kind.className = "attachment-kind";
-    kind.textContent = c.kind;
-    chip.appendChild(kind);
-
     const name = document.createElement("span");
     name.className = "attachment-name";
     name.textContent = c.name;
-    name.title = c.name;
-    chip.appendChild(name);
-
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
     removeBtn.className = "attachment-remove";
-    removeBtn.setAttribute("aria-label", `Remove ${c.name}`);
-    removeBtn.title = "Remove";
     removeBtn.textContent = "×";
     removeBtn.addEventListener("click", c.onRemove);
-    chip.appendChild(removeBtn);
-
+    chip.append(name, removeBtn);
     attachmentBarEl.appendChild(chip);
   }
 };
 
 const syncShareVisibility = () => {
-  shareBtn.hidden = state.history.length === 0;
+  if (shareBtn) shareBtn.hidden = state.history.length === 0;
 };
 
 const setTheme = (dark) => {
   htmlEl.classList.toggle("dark-mode", dark);
-  themeIcon.textContent = dark ? "☀️" : "🌙";
-  themeLabel.textContent = dark ? "Light mode" : "Dark mode";
+  if (themeIcon) themeIcon.textContent = dark ? "☀️" : "🌙";
+  if (themeLabel) themeLabel.textContent = dark ? "Light mode" : "Dark mode";
   try { localStorage.setItem(THEME_STORAGE_KEY, dark ? "dark" : "light"); } catch (_) {}
 };
 
@@ -407,32 +342,22 @@ const buildCopyButton = (content) => {
   const copyBtn = document.createElement("button");
   copyBtn.type = "button";
   copyBtn.className = "copy-mini";
-  copyBtn.setAttribute("aria-label", "Copy answer");
-  copyBtn.title = "Copy";
   copyBtn.innerHTML = COPY_ICON_SVG;
-
   copyBtn.addEventListener("click", async () => {
     const ok = await copyTextFallback(content);
     if (ok) {
       copyBtn.classList.add("copied");
       copyBtn.innerHTML = CHECK_ICON_SVG;
-      copyBtn.title = "Copied!";
-      setTimeout(() => {
-        copyBtn.classList.remove("copied");
-        copyBtn.innerHTML = COPY_ICON_SVG;
-        copyBtn.title = "Copy";
-      }, 1600);
-    } else {
-      statusEl.textContent = "Copy not supported in this browser.";
+      setTimeout(() => { copyBtn.classList.remove("copied"); copyBtn.innerHTML = COPY_ICON_SVG; }, 1600);
     }
   });
   return copyBtn;
 };
 
 const appendUserRow = (content, imageDataUrl = null) => {
+  if (!messagesEl) return;
   const row = document.createElement("div");
   row.className = "row user";
-
   if (imageDataUrl && isBoundedSafeImageSrc(imageDataUrl)) {
     const img = document.createElement("img");
     img.className = "msg-image";
@@ -440,7 +365,6 @@ const appendUserRow = (content, imageDataUrl = null) => {
     img.alt = "Attached image";
     row.appendChild(img);
   }
-
   const textDiv = document.createElement("div");
   textDiv.className = "msg-text";
   textDiv.textContent = content;
@@ -452,62 +376,40 @@ const appendUserRow = (content, imageDataUrl = null) => {
 const createAssistantRow = (initialText = "", { withSkeleton = false, initialLabel = "Thinking" } = {}) => {
   const row = document.createElement("div");
   row.className = "row assistant";
-
   let thinkingWrap = null;
   let labelTextEl = null;
   let stack = null;
-
   if (withSkeleton) {
     thinkingWrap = document.createElement("div");
     thinkingWrap.className = "thinking-wrap";
-
     const label = document.createElement("div");
     label.className = "thinking-label";
     labelTextEl = document.createElement("span");
     labelTextEl.textContent = initialLabel;
     const dotsEl = document.createElement("span");
     dotsEl.className = "thinking-dots";
-    dotsEl.setAttribute("aria-hidden", "true");
     label.append(labelTextEl, dotsEl);
-
     stack = document.createElement("div");
     stack.className = "skeleton-stack";
-    stack.innerHTML = `
-      <div class="skeleton-line w-92"></div>
-      <div class="skeleton-line w-78"></div>
-      <div class="skeleton-line w-54"></div>
-    `;
-
-    thinkingWrap.appendChild(label);
-    thinkingWrap.appendChild(stack);
+    stack.innerHTML = `<div class="skeleton-line w-92"></div><div class="skeleton-line w-78"></div><div class="skeleton-line w-54"></div>`;
+    thinkingWrap.append(label, stack);
     row.appendChild(thinkingWrap);
   }
-
   const textDiv = document.createElement("div");
   textDiv.className = "msg-text";
   if (initialText) renderMarkdownInto(textDiv, initialText);
   row.appendChild(textDiv);
-
-  messagesEl.appendChild(row);
-  messagesEl.scrollTop = messagesEl.scrollHeight;
-
+  messagesEl?.appendChild(row);
+  if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
   return {
     row,
-    setThinkingLabel(text) {
-      if (labelTextEl) labelTextEl.textContent = text;
-    },
-    setPartial(text) {
-      if (stack) stack.classList.add("compact");
-      renderMarkdownInto(textDiv, text);
-      messagesEl.scrollTop = messagesEl.scrollHeight;
-    },
+    setThinkingLabel(text) { if (labelTextEl) labelTextEl.textContent = text; },
+    setPartial(text) { if (stack) stack.classList.add("compact"); renderMarkdownInto(textDiv, text); if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight; },
     finish(finalText) {
       if (thinkingWrap) thinkingWrap.classList.add("done");
       renderMarkdownInto(textDiv, finalText);
-      if (!row.querySelector(".copy-mini")) {
-        row.appendChild(buildCopyButton(finalText));
-      }
-      messagesEl.scrollTop = messagesEl.scrollHeight;
+      if (!row.querySelector(".copy-mini")) row.appendChild(buildCopyButton(finalText));
+      if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
     },
   };
 };
@@ -515,15 +417,15 @@ const createAssistantRow = (initialText = "", { withSkeleton = false, initialLab
 const setStreamActivity = (text, requestChatId) => {
   if (state.activeRequestChatId !== requestChatId || !state.activePendingRow) return;
   state.activePendingRow.setThinkingLabel(text || "Thinking");
-  statusEl.textContent = "";
+  if (statusEl) statusEl.textContent = "";
 };
 
 const renderMessages = () => {
+  if (!messagesEl) return;
   messagesEl.replaceChildren();
   for (const item of state.history) {
-    if (item.role === "user") {
-      appendUserRow(item.content, item.imageDataUrl || null);
-    } else {
+    if (item.role === "user") appendUserRow(item.content, item.imageDataUrl || null);
+    else {
       const assistantRow = createAssistantRow(item.content, { withSkeleton: false });
       assistantRow.row.appendChild(buildCopyButton(item.content));
     }
@@ -532,13 +434,13 @@ const renderMessages = () => {
   syncShareVisibility();
 };
 
-menuToggle.addEventListener("click", (e) => {
+menuToggle?.addEventListener("click", (e) => {
   e.stopPropagation();
-  setMenuOpen(menuPopover.hidden);
+  setMenuOpen(Boolean(menuPopover?.hidden));
 });
 
 document.addEventListener("click", (e) => {
-  if (!menuWrap.contains(e.target)) setMenuOpen(false);
+  if (menuWrap && !menuWrap.contains(e.target)) setMenuOpen(false);
 });
 
 document.addEventListener("keydown", (e) => {
@@ -550,18 +452,14 @@ window.addEventListener("beforeunload", () => {
   stopSpeechRecognition();
 });
 
-try {
-  setTheme(localStorage.getItem(THEME_STORAGE_KEY) === "dark");
-} catch (_) {
-  setTheme(false);
-}
+try { setTheme(localStorage.getItem(THEME_STORAGE_KEY) === "dark"); } catch (_) { setTheme(false); }
 
-themeBtn.addEventListener("click", () => {
+themeBtn?.addEventListener("click", () => {
   setTheme(!htmlEl.classList.contains("dark-mode"));
   setMenuOpen(false);
 });
 
-clearHistoryBtn.addEventListener("click", () => {
+clearHistoryBtn?.addEventListener("click", () => {
   if (state.activeAbort) state.activeAbort.abort();
   stopSpeechRecognition();
   state.activeRequestChatId = null;
@@ -573,11 +471,11 @@ clearHistoryBtn.addEventListener("click", () => {
   try { sessionStorage.removeItem(SESSION_CHATS_KEY); } catch (_) {}
   renderMessages();
   renderHistoryList();
-  statusEl.textContent = "Cleared tab chat history.";
+  if (statusEl) statusEl.textContent = "Cleared tab chat history.";
   setMenuOpen(false);
 });
 
-newChatBtn.addEventListener("click", () => {
+newChatBtn?.addEventListener("click", () => {
   if (state.activeAbort) state.activeAbort.abort();
   stopSpeechRecognition();
   state.activeRequestChatId = null;
@@ -586,156 +484,86 @@ newChatBtn.addEventListener("click", () => {
   state.activeChatId = `chat_${Date.now()}`;
   state.history = [];
   clearAttachmentsState();
-  promptEl.value = "";
-  autoResizeTextarea();
-  statusEl.textContent = "";
+  if (promptEl) { promptEl.value = ""; autoResizeTextarea(); }
+  if (statusEl) statusEl.textContent = "";
   renderMessages();
   renderHistoryList();
   setMenuOpen(false);
 });
 
-shareBtn.addEventListener("click", async () => {
+shareBtn?.addEventListener("click", async () => {
   if (!state.history.length) return;
-  const transcript = state.history
-    .map((m) => `${m.role === "user" ? "You" : "LLUMEN AI"}: ${m.content}`)
-    .join("\n\n");
-
+  const transcript = state.history.map((m) => `${m.role === "user" ? "You" : "LLUMEN AI"}: ${m.content}`).join("\n\n");
   if (navigator.share) {
-    try {
-      await navigator.share({ title: "LLUMEN AI Conversation", text: transcript });
-      statusEl.textContent = "Conversation shared.";
-      return;
-    } catch (err) {
-      if (err && err.name === "AbortError") {
-        statusEl.textContent = "Share cancelled.";
-        return;
-      }
-    }
+    try { await navigator.share({ title: "LLUMEN AI Conversation", text: transcript }); return; } catch (_) {}
   }
   const copied = await copyTextFallback(transcript);
-  statusEl.textContent = copied ? "Conversation copied to clipboard." : "Unable to share or copy in this browser.";
+  if (statusEl) statusEl.textContent = copied ? "Conversation copied to clipboard." : "Unable to share.";
 });
 
-fileInputEl.addEventListener("change", async () => {
+fileInputEl?.addEventListener("change", async () => {
   const file = fileInputEl.files?.[0];
   if (!file) return;
-
   if (file.size > MAX_UPLOAD_BYTES) {
-    statusEl.textContent = "File too large (10 MB max).";
+    if (statusEl) statusEl.textContent = "File too large (10 MB max).";
     fileInputEl.value = "";
     return;
   }
-
   const fd = new FormData();
   fd.append("file", file);
-  statusEl.textContent = "Uploading...";
-
+  if (statusEl) statusEl.textContent = "Uploading...";
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), ATTACH_TIMEOUT_MS);
-
   try {
-    const res = await fetch(`${BACKEND_URL}/api/attach`, {
-      method: "POST",
-      body: fd,
-      signal: controller.signal,
-    });
-
-    const rawText = await res.text();
-    let data = {};
-    if (rawText) {
-      try {
-        data = JSON.parse(rawText);
-      } catch (_) {
-        data = {};
-      }
-    }
-
-    if (!res.ok) {
-      throw new Error(data.detail || `Upload failed (${res.status})`);
-    }
-
-    const kind = String(data.kind || "").toLowerCase();
-    const isPdf =
-      kind === "pdf" ||
-      file.type === "application/pdf" ||
-      file.name.toLowerCase().endsWith(".pdf");
-    const isImage =
-      kind === "image" ||
-      Boolean(data.image_data_url) ||
-      file.type.startsWith("image/");
-
-    if (isPdf) {
-      const rawDoc =
-        data.document_context ||
-        data.text ||
-        data.context ||
-        data.extracted_text ||
-        data.content ||
-        state.documentContext;
-      state.documentContext = String(rawDoc || "").slice(0, MAX_DOCUMENT_CONTEXT_CHARS);
+    const res = await fetch(`${BACKEND_URL}/api/attach`, { method: "POST", body: fd, signal: controller.signal });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `Upload failed (${res.status})`);
+    if (data.kind === "pdf") {
+      state.documentContext = String(data.document_context || "").slice(0, MAX_DOCUMENT_CONTEXT_CHARS);
       state.pdfAttached = true;
-      state.pdfName = String(data.filename || data.name || file.name).slice(0, 140);
-    }
-
-    if (isImage && data.image_data_url && isBoundedSafeImageSrc(data.image_data_url)) {
+      state.pdfName = String(data.filename || file.name).slice(0, 140);
+    } else if (data.image_data_url && isBoundedSafeImageSrc(data.image_data_url)) {
       state.pendingImageDataUrl = data.image_data_url;
-      state.pendingImageName = String(data.filename || data.name || file.name).slice(0, 140);
-    } else if (isImage && data.image_data_url) {
-      throw new Error("Image attachment exceeded size or format limits.");
+      state.pendingImageName = String(data.filename || file.name).slice(0, 140);
     }
-
     renderAttachments();
-    statusEl.textContent = data.status || "Attached.";
+    if (statusEl) statusEl.textContent = data.status || "Attached.";
   } catch (err) {
-    statusEl.textContent =
-      err?.name === "AbortError"
-        ? "Upload timed out. Try again."
-        : (err?.message || "Upload error.");
+    if (statusEl) statusEl.textContent = err?.name === "AbortError" ? "Upload timed out." : (err?.message || "Upload error.");
   } finally {
     clearTimeout(timeoutId);
     fileInputEl.value = "";
   }
 });
 
-sendBtn.addEventListener("click", () => {
-  if (state.isGenerating && state.activeAbort) {
-    state.activeAbort.abort();
-  }
+sendBtn?.addEventListener("click", () => {
+  if (state.isGenerating && state.activeAbort) state.activeAbort.abort();
 });
 
-formEl.addEventListener("submit", async (e) => {
+formEl?.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (state.isGenerating) return;
-  const text = promptEl.value.trim().slice(0, MAX_MESSAGE_CHARS);
+  const text = (promptEl?.value || "").trim().slice(0, MAX_MESSAGE_CHARS);
   if (!text && !state.pendingImageDataUrl) return;
-
   stopSpeechRecognition();
-
   const userPrompt = text || "Describe and analyze this image.";
-  const imageToSend = state.pendingImageDataUrl && isBoundedSafeImageSrc(state.pendingImageDataUrl)
-    ? state.pendingImageDataUrl
-    : null;
+  const imageToSend = state.pendingImageDataUrl && isBoundedSafeImageSrc(state.pendingImageDataUrl) ? state.pendingImageDataUrl : null;
   state.pendingImageDataUrl = null;
   state.pendingImageName = "";
   renderAttachments();
-  promptEl.value = "";
-  autoResizeTextarea();
-
+  if (promptEl) { promptEl.value = ""; autoResizeTextarea(); }
   const requestChatId = state.activeChatId;
   state.activeRequestChatId = requestChatId;
-
   const priorHistory = buildBoundedPayloadHistory(state.history);
   state.history.push({ role: "user", content: userPrompt, imageDataUrl: imageToSend });
   syncShareVisibility();
   syncCurrentChatToSession();
   appendUserRow(userPrompt, imageToSend);
-
   const pending = createAssistantRow("", { withSkeleton: true, initialLabel: "Thinking" });
   state.activePendingRow = pending;
   state.isGenerating = true;
   syncSendButtonState();
-  statusEl.textContent = "";
-
+  if (statusEl) statusEl.textContent = "";
   const controller = new AbortController();
   const coldStartHintId = setTimeout(() => {
     if (state.isGenerating && state.activeRequestChatId === requestChatId && !fullReply) {
@@ -744,10 +572,7 @@ formEl.addEventListener("submit", async (e) => {
   }, COLD_START_HINT_MS);
   const timeoutId = setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
   state.activeAbort = controller;
-
   let fullReply = "";
-  let streamSawDone = false;
-
   try {
     const res = await fetch(`${BACKEND_URL}/api/chat`, {
       method: "POST",
@@ -760,81 +585,29 @@ formEl.addEventListener("submit", async (e) => {
         image_data_url: imageToSend,
       }),
     });
-
-    const contentType = res.headers.get("content-type") || "";
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData.detail || "Request failed");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || "Request failed");
+    fullReply = data.reply || "";
+    const tokens = fullReply.match(/\S+\s*/g) || [];
+    let revealed = "";
+    for (let i = 0; i < tokens.length; i += (tokens.length > 180 ? 6 : 3)) {
+      if (controller.signal.aborted || state.activeRequestChatId !== requestChatId) break;
+      revealed += tokens.slice(i, i + (tokens.length > 180 ? 6 : 3)).join("");
+      pending.setPartial(revealed);
+      await sleep(22);
     }
-
-    if (res.body && (contentType.includes("text/event-stream") || contentType.includes("application/x-ndjson"))) {
-      setStreamActivity("Streaming response", requestChatId);
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-        for (const line of lines) {
-          const clean = line.replace(/^data:\s*/, "").trim();
-          if (!clean) continue;
-          if (clean === "[DONE]") {
-            streamSawDone = true;
-            continue;
-          }
-          try {
-            const parsed = JSON.parse(clean);
-            if (parsed.error) throw new Error(parsed.error);
-            const delta = parsed.delta ?? parsed.reply ?? parsed.content ?? "";
-            if (delta) {
-              fullReply += delta;
-              if (state.activeRequestChatId === requestChatId) {
-                pending.setPartial(fullReply);
-              }
-            }
-          } catch (parseErr) {
-            if (parseErr?.message && !parseErr.message.includes("JSON")) {
-              throw parseErr;
-            }
-          }
-        }
-      }
-      if (fullReply && !streamSawDone && !controller.signal.aborted) {
-        fullReply += "\n\n*(Stream ended unexpectedly)*";
-      }
-    } else {
-      const data = await res.json();
-      fullReply = data.reply || "";
-      const tokens = fullReply.match(/\S+\s*/g) || [];
-      let revealed = "";
-      const chunkSize = tokens.length > 180 ? 6 : 3;
-      for (let i = 0; i < tokens.length; i += chunkSize) {
-        if (controller.signal.aborted || state.activeRequestChatId !== requestChatId) break;
-        revealed += tokens.slice(i, i + chunkSize).join("");
-        pending.setPartial(revealed);
-        await sleep(22);
-      }
-    }
-
     if (state.activeRequestChatId === requestChatId) {
       const finalDisplay = controller.signal.aborted && !fullReply ? "Generation stopped." : fullReply;
       pending.finish(finalDisplay);
       state.history.push({ role: "assistant", content: finalDisplay });
       syncCurrentChatToSession();
-      statusEl.textContent = (state.pdfAttached || state.documentContext) ? "PDF context active." : "";
     }
   } catch (err) {
     if (state.activeRequestChatId === requestChatId) {
-      const msg = err?.name === "AbortError"
-        ? (fullReply ? `${fullReply}\n\n*(Stopped)*` : "Request timed out or was stopped.")
-        : (err?.message || "Unable to reach the model right now.");
+      const msg = err?.name === "AbortError" ? (fullReply ? `${fullReply}\n\n*(Stopped)*` : "Request timed out or was stopped.") : (err?.message || "Unable to reach the model right now.");
       pending.finish(msg);
       state.history.push({ role: "assistant", content: msg });
       syncCurrentChatToSession();
-      statusEl.textContent = "";
     }
   } finally {
     clearTimeout(coldStartHintId);
@@ -850,55 +623,40 @@ formEl.addEventListener("submit", async (e) => {
   }
 });
 
-promptEl.addEventListener("input", autoResizeTextarea);
-
-promptEl.addEventListener("keydown", (e) => {
+promptEl?.addEventListener("input", autoResizeTextarea);
+promptEl?.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey) {
     e.preventDefault();
-    formEl.requestSubmit();
+    formEl?.requestSubmit();
   }
 });
 
-micBtn.addEventListener("click", () => {
+micBtn?.addEventListener("click", () => {
   if (!SR) {
-    statusEl.textContent = "Voice-to-text is not supported in this browser.";
+    if (statusEl) statusEl.textContent = "Voice-to-text is not supported in this browser.";
     return;
   }
-  if (listening && rec) {
-    stopSpeechRecognition();
-    return;
-  }
+  if (listening && rec) { stopSpeechRecognition(); return; }
   rec = new SR();
   rec.lang = navigator.language || "en-US";
   rec.interimResults = true;
-  const baseText = promptEl.value.trim();
-
-  rec.onstart = () => {
-    listening = true;
-    micBtn.classList.add("listening");
-    statusEl.textContent = "Listening...";
-  };
+  const baseText = (promptEl?.value || "").trim();
+  rec.onstart = () => { listening = true; micBtn.classList.add("listening"); if (statusEl) statusEl.textContent = "Listening..."; };
   rec.onresult = (ev) => {
     let out = "";
     for (let i = 0; i < ev.results.length; i++) out += ev.results[i][0].transcript;
-    promptEl.value = baseText ? `${baseText} ${out.trim()}` : out.trim();
-    autoResizeTextarea();
+    if (promptEl) { promptEl.value = baseText ? `${baseText} ${out.trim()}` : out.trim(); autoResizeTextarea(); }
   };
   rec.onerror = (ev) => {
-    const code = ev?.error || "error";
-    if (code === "not-allowed") {
-      statusEl.textContent = "Microphone permission denied.";
-    } else if (code === "no-speech") {
-      statusEl.textContent = "No speech detected.";
-    } else if (code !== "aborted") {
-      statusEl.textContent = `Voice input error (${code}).`;
+    if (statusEl) {
+      statusEl.textContent = ev?.error === "not-allowed" ? "Microphone permission denied." : (ev?.error === "no-speech" ? "No speech detected." : `Voice input error (${ev?.error || "error"}).`);
     }
   };
   rec.onend = () => {
     listening = false;
     rec = null;
     micBtn.classList.remove("listening");
-    if (statusEl.textContent === "Listening...") statusEl.textContent = "";
+    if (statusEl?.textContent === "Listening...") statusEl.textContent = "";
   };
   rec.start();
 });
