@@ -39,7 +39,7 @@ MAX_JINA_EXCERPT_CHARS = 900
 MAX_WEB_SNIPPET_CHARS = 500
 MAX_WEB_RESULTS_TOTAL = 8
 
-USER_AGENT = "LLUMEN-AI/1.4 (https://adri-mon.github.io/LLUMEN-AI/)"
+USER_AGENT = "LLUMEN-AI/1.3 (https://adri-mon.github.io/LLUMEN-AI/)"
 
 LIVE_SEARCH_TRIGGERS = (
     "latest", "new update", "update", "updates", "news", "headline", "headlines",
@@ -100,7 +100,7 @@ ALLOWED_IMAGE_PREFIXES = (
     "data:image/gif;base64,",
 )
 
-app = FastAPI(title="LLUMEN AI Backend", version="1.4.0")
+app = FastAPI(title="LLUMEN AI Backend", version="1.3.0")
 
 allowed_origins = [
     o.strip().rstrip("/")
@@ -202,33 +202,6 @@ def is_safe_http_url(url: str) -> bool:
 
 def is_google_news_redirect(url: str) -> bool:
     return "news.google.com/rss/articles/" in url or "news.google.com/articles/" in url
-
-
-def extract_grounded_sources(entries: list[str], limit: int = 6) -> list[dict[str, str]]:
-    """Extracts deduplicated (title, url) references directly from fetched web entries."""
-    sources: list[dict[str, str]] = []
-    seen_urls: set[str] = set()
-    pattern = re.compile(r"^- \[(?P<tag>[^\]]+)\]\s+(?P<rest>.+?)\s+\((?P<url>https?://[^)\s]+)\)$")
-
-    for line in entries:
-        match = pattern.match(line.strip())
-        if not match:
-            continue
-        url = match.group("url").strip()
-        if not is_safe_http_url(url) or url in seen_urls:
-            continue
-        seen_urls.add(url)
-
-        rest = match.group("rest").strip()
-        tag = match.group("tag").strip()
-        if tag.startswith("Reader Excerpt"):
-            title = "Article Excerpt"
-        else:
-            title = rest.split(":", 1)[0].strip() or tag
-        sources.append({"title": title[:160], "url": url})
-        if len(sources) >= limit:
-            break
-    return sources
 
 
 def get_live_datetime_context() -> dict[str, str]:
@@ -397,11 +370,11 @@ def fetch_live_web_context(
     current_year: str,
     month_year: str,
     max_news: int = 6,
-) -> tuple[str, int, list[dict[str, str]]]:
+) -> tuple[str, int]:
     """Fetches recent events via Google News RSS + optional Jina Reader, with Wikipedia fallback."""
     query = build_search_query(prompt_text, current_year, month_year)
     if not query:
-        return "", 0, []
+        return "", 0
 
     want_news = bool(NEWS_PRIORITY_RE.search(prompt_text))
     entries, top_direct_url = fetch_google_news_rss(query, max_results=max_news)
@@ -422,10 +395,9 @@ def fetch_live_web_context(
         entries.extend(fetch_wikipedia_fallback(prompt_text))
 
     final_entries = entries[:MAX_WEB_RESULTS_TOTAL]
-    grounded_sources = extract_grounded_sources(final_entries)
     print(f"[LLUMEN] search query={query!r} count={len(final_entries)}")
     combined = sanitize_tag_content("\n".join(final_entries), "UNTRUSTED_WEB_RESULTS")
-    return combined, len(final_entries), grounded_sources
+    return combined, len(final_entries)
 
 
 class ChatTurn(BaseModel):
@@ -508,9 +480,8 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
     # Fetch live current affairs via Google News RSS + optional Jina Reader + Wikipedia fallback
     live_web_context = ""
     web_sources_count = 0
-    grounded_sources: list[dict[str, str]] = []
     if should_search_web(payload.message, enabled=payload.web_search, has_image=has_image):
-        live_web_context, web_sources_count, grounded_sources = fetch_live_web_context(
+        live_web_context, web_sources_count = fetch_live_web_context(
             prompt_text=payload.message,
             current_year=dt["year"],
             month_year=dt["month_year"],
@@ -522,8 +493,7 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
         "- Always treat the CURRENT DATE & TIME above as the exact real-world present.\n"
         "- Your internal pre-training knowledge is outdated. NEVER rely on old pre-2026 timelines or claim current/upcoming events are years away.\n"
         "- Whenever <UNTRUSTED_WEB_RESULTS> are provided below, base your facts, dates, news, and current affairs strictly on those live results and the CURRENT DATE & TIME above.\n"
-        "- Include inline Markdown links [Source Title](https://...) on factual claims that come from <UNTRUSTED_WEB_RESULTS>, and end with a concise `Sources:` list using only the exact URLs present in those results.\n"
-        "- Never invent, guess, or modify URLs. Omit reference links for general/timeless answers where no web source was used.\n"
+        "- Cite key live sources using clean Markdown links [Source Title](url) when helpful.\n"
         "- If live web results returned nothing, state plainly that live search returned no results right now rather than guessing from outdated memory.\n\n"
         "CRITICAL IDENTITY RULES (NEVER BREAK THESE):\n"
         "- Your name is strictly LLUMEN AI.\n"
@@ -588,7 +558,6 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
         reply_text = choice.get("content") or ""
         return {
             "reply": reply_text,
-            "sources": grounded_sources,
             "reasoning_details": choice.get("reasoning_details"),
             "used_web_search": web_sources_count > 0,
             "web_sources_count": web_sources_count,
