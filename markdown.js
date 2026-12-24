@@ -1,4 +1,5 @@
-const ALLOWED_IMAGE_DATA_RE = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const ALLOWED_IMAGE_DATA_RE =
+  /^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
 const ALLOWED_EXTERNAL_URL_RE = /^https?:\/\//i;
 
 let domPurifyHookRegistered = false;
@@ -20,11 +21,20 @@ function ensureDomPurifyHooks() {
   domPurifyHookRegistered = true;
 }
 
-export function isSafeImageSrc(src) {
-  if (typeof src !== "string" || !src.trim()) return false;
+export function isSafeImageSrc(src, { allowBlob = true } = {}) {
+  if (typeof src !== "string") return false;
   const trimmed = src.trim();
-  if (ALLOWED_IMAGE_DATA_RE.test(trimmed)) return true;
-  if (trimmed.startsWith("blob:")) return true;
+  if (!trimmed) return false;
+
+  if (ALLOWED_IMAGE_DATA_RE.test(trimmed)) {
+    const payload = trimmed.split(",")[1] || "";
+    return payload.length % 4 !== 1;
+  }
+
+  if (allowBlob && /^blob:https?:\/\//i.test(trimmed)) {
+    return true;
+  }
+
   try {
     const parsed = new URL(trimmed, window.location.origin);
     return parsed.protocol === "https:" || parsed.protocol === "http:";
