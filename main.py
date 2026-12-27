@@ -39,7 +39,7 @@ MAX_JINA_EXCERPT_CHARS = 900
 MAX_WEB_SNIPPET_CHARS = 500
 MAX_WEB_RESULTS_TOTAL = 8
 
-USER_AGENT = "LLUMEN-AI/1.3 (https://adri-mon.github.io/LLUMEN-AI/)"
+USER_AGENT = "LLUMEN-AI/1.5 (https://adri-mon.github.io/LLUMEN-AI/)"
 
 LIVE_SEARCH_TRIGGERS = (
     "latest", "new update", "update", "updates", "news", "headline", "headlines",
@@ -79,6 +79,13 @@ NEWS_PRIORITY_TRIGGERS = (
     "summit", "isro", "supreme court", "verdict",
 )
 
+LOCATION_PATTERNS = (
+    re.compile(r"\bwhere\s+is\s+(?:the\s+)?(.+?)(?:\s+located|\s+situated|\s+on\s+(?:the\s+)?map)?\s*[?.!]*$", re.IGNORECASE),
+    re.compile(r"\b(?:location|coordinates|address|pin\s*code|lat\s*(?:and|/)\s*lon(?:g|gitude)?)\s+(?:of|for)\s+(?:the\s+)?(.+?)\s*[?.!]*$", re.IGNORECASE),
+    re.compile(r"\b(?:show|find|locate|map)\s+(?:me\s+)?(?:the\s+)?(?:location\s+of\s+)?(.+?)\s+on\s+(?:a\s+|the\s+)?map\s*[?.!]*$", re.IGNORECASE),
+    re.compile(r"\bmap\s+of\s+(.+?)\s*[?.!]*$", re.IGNORECASE),
+)
+
 LIVE_SEARCH_RE = re.compile(
     r"\b(?:" + "|".join(re.escape(term) for term in LIVE_SEARCH_TRIGGERS) + r")\b",
     re.IGNORECASE,
@@ -100,7 +107,7 @@ ALLOWED_IMAGE_PREFIXES = (
     "data:image/gif;base64,",
 )
 
-app = FastAPI(title="LLUMEN AI Backend", version="1.3.0")
+app = FastAPI(title="LLUMEN AI Backend", version="1.5.0")
 
 allowed_origins = [
     o.strip().rstrip("/")
@@ -202,6 +209,99 @@ def is_safe_http_url(url: str) -> bool:
 
 def is_google_news_redirect(url: str) -> bool:
     return "news.google.com/rss/articles/" in url or "news.google.com/articles/" in url
+
+
+def extract_place_query(prompt_text: str) -> str | None:
+    cleaned = prompt_text.strip()
+    if not cleaned:
+        return None
+    for pattern in LOCATION_PATTERNS:
+        match = pattern.search(cleaned)
+        if match:
+            candidate = clean_inline_text(match.group(1), 160).strip(" ,.;:?!\"'")
+            if len(candidate) >= 2:
+                return candidate
+    return None
+
+
+def fetch_place_location(place_query: str) -> tuple[str, dict[str, Any] | None]:
+    """Looks up a place via Nominatim (zero-key), with optional Geoapify fallback."""
+    cleaned = clean_inline_text(place_query, 160)
+    if not cleaned:
+        return "", None
+
+    try:
+        res = http_session.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={"q": cleaned, "format": "json", "limit": 1},
+            headers={"User-Agent": USER_AGENT},
+            timeout=(3, 6),
+        )
+        res.raise_for_status()
+        hits = res.json() or []
+        if hits:
+            top = hits[0]
+            name = clean_inline_text(top.get("display_name") or cleaned, 220)
+            lat = float(top["lat"])
+            lon = float(top["lon"])
+            osm_url = f"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=15/{lat}/{lon}"
+            line = f"- [Location | OSM] {name}: lat {lat:.6f}, lon {lon:.6f} ({osm_url})"
+            return line, {"name": name, "lat": lat, "lon": lon, "osm_url": osm_url}
+    except Exception as exc:
+        print(f"[LLUMEN] Nominatim skipped: {type(exc).__name__}")
+
+    api_key = os.environ.get("GEOAPIFY_API_KEY", "").strip()
+    if not api_key:
+        return "", None
+    try:
+        res = http_session.get(
+            "https://api.geoapify.com/v1/geocode/search",
+            params={"text": cleaned, "limit": 1, "apiKey": api_key},
+            timeout=(3, 6),
+        )
+        res.raise_for_status()
+        features = res.json().get("features") or []
+        if not features:
+            return "", None
+        props = features[0].get("properties") or {}
+        if props.get("lat") is None or props.get("lon") is None:
+            return "", None
+        name = clean_inline_text(props.get("formatted") or cleaned, 220)
+        lat = float(props["lat"])
+        lon = float(props["lon"])
+        osm_url = f"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=15/{lat}/{lon}"
+        line = f"- [Location | Geoapify] {name}: lat {lat:.6f}, lon {lon:.6f} ({osm_url})"
+        return line, {"name": name, "lat": lat, "lon": lon, "osm_url": osm_url}
+    except Exception as exc:
+        print(f"[LLUMEN] Geoapify skipped: {type(exc).__name__}")
+        return "", None
+
+
+def extract_grounded_sources(entries: list[str], limit: int = 6) -> list[dict[str, str]]:
+    """Extracts deduplicated (title, url) references directly from fetched web entries."""
+    sources: list[dict[str, str]] = []
+    seen_urls: set[str] = set()
+    pattern = re.compile(r"^- \[(?P<tag>[^\]]+)\]\s+(?P<rest>.+?)\s+\((?P<url>https?://[^)\s]+)\)$")
+
+    for line in entries:
+        match = pattern.match(line.strip())
+        if not match:
+            continue
+        url = match.group("url").strip()
+        if not is_safe_http_url(url) or url in seen_urls:
+            continue
+        seen_urls.add(url)
+
+        rest = match.group("rest").strip()
+        tag = match.group("tag").strip()
+        if tag.startswith("Reader Excerpt"):
+            title = "Article Excerpt"
+        else:
+            title = rest.split(":", 1)[0].strip() or tag
+        sources.append({"title": title[:160], "url": url})
+        if len(sources) >= limit:
+            break
+    return sources
 
 
 def get_live_datetime_context() -> dict[str, str]:
@@ -370,22 +470,20 @@ def fetch_live_web_context(
     current_year: str,
     month_year: str,
     max_news: int = 6,
-) -> tuple[str, int]:
+) -> tuple[str, int, list[dict[str, str]]]:
     """Fetches recent events via Google News RSS + optional Jina Reader, with Wikipedia fallback."""
     query = build_search_query(prompt_text, current_year, month_year)
     if not query:
-        return "", 0
+        return "", 0, []
 
     want_news = bool(NEWS_PRIORITY_RE.search(prompt_text))
     entries, top_direct_url = fetch_google_news_rss(query, max_results=max_news)
 
-    # Optional extra context from Jina Reader only when a direct top link is available
     if entries and top_direct_url and want_news:
         excerpt = fetch_jina_reader_excerpt(top_direct_url)
         if excerpt:
             entries.append(excerpt)
 
-    # Fallback to Wikipedia for officeholders, institutions, or if RSS returned nothing
     lower_prompt = prompt_text.lower()
     needs_wiki_office_check = any(
         k in lower_prompt
@@ -395,9 +493,10 @@ def fetch_live_web_context(
         entries.extend(fetch_wikipedia_fallback(prompt_text))
 
     final_entries = entries[:MAX_WEB_RESULTS_TOTAL]
+    grounded_sources = extract_grounded_sources(final_entries)
     print(f"[LLUMEN] search query={query!r} count={len(final_entries)}")
     combined = sanitize_tag_content("\n".join(final_entries), "UNTRUSTED_WEB_RESULTS")
-    return combined, len(final_entries)
+    return combined, len(final_entries), grounded_sources
 
 
 class ChatTurn(BaseModel):
@@ -421,6 +520,7 @@ def health() -> dict[str, Any]:
         "status": "ok",
         "current_time_ist": dt["ist_full"],
         "live_web_search": True,
+        "location_lookup": True,
     }
 
 
@@ -477,23 +577,40 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
 
     dt = get_live_datetime_context()
 
+    # Optional place/location lookup for map preview card
+    location_line = ""
+    location_data: dict[str, Any] | None = None
+    if not has_image and payload.web_search:
+        place_query = extract_place_query(payload.message)
+        if place_query:
+            location_line, location_data = fetch_place_location(place_query)
+
     # Fetch live current affairs via Google News RSS + optional Jina Reader + Wikipedia fallback
     live_web_context = ""
     web_sources_count = 0
+    grounded_sources: list[dict[str, str]] = []
     if should_search_web(payload.message, enabled=payload.web_search, has_image=has_image):
-        live_web_context, web_sources_count = fetch_live_web_context(
+        live_web_context, web_sources_count, grounded_sources = fetch_live_web_context(
             prompt_text=payload.message,
             current_year=dt["year"],
             month_year=dt["month_year"],
         )
+
+    if location_line:
+        live_web_context = f"{location_line}\n{live_web_context}".strip()
+        web_sources_count += 1
+        if location_data:
+            grounded_sources.insert(0, {"title": location_data["name"][:160], "url": location_data["osm_url"]})
+            grounded_sources = grounded_sources[:6]
 
     system_instruction = (
         f"CURRENT DATE & TIME: {dt['ist_full']} ({dt['utc_full']}).\n"
         "LIVE KNOWLEDGE & TIMELINE RULES (MANDATORY):\n"
         "- Always treat the CURRENT DATE & TIME above as the exact real-world present.\n"
         "- Your internal pre-training knowledge is outdated. NEVER rely on old pre-2026 timelines or claim current/upcoming events are years away.\n"
-        "- Whenever <UNTRUSTED_WEB_RESULTS> are provided below, base your facts, dates, news, and current affairs strictly on those live results and the CURRENT DATE & TIME above.\n"
-        "- Cite key live sources using clean Markdown links [Source Title](url) when helpful.\n"
+        "- Whenever <UNTRUSTED_WEB_RESULTS> are provided below, base your facts, dates, news, locations, and current affairs strictly on those live results and the CURRENT DATE & TIME above.\n"
+        "- Whenever you mention an official portal, documentation page, map link, or source URL, format it as a clickable Markdown link [Source Name](https://...) instead of plain text, and end with a concise `Sources:` list using only the exact URLs present in those results.\n"
+        "- Never invent, guess, or modify URLs. Omit reference links for general/timeless answers where no web source was used.\n"
         "- If live web results returned nothing, state plainly that live search returned no results right now rather than guessing from outdated memory.\n\n"
         "CRITICAL IDENTITY RULES (NEVER BREAK THESE):\n"
         "- Your name is strictly LLUMEN AI.\n"
@@ -558,6 +675,8 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
         reply_text = choice.get("content") or ""
         return {
             "reply": reply_text,
+            "sources": grounded_sources,
+            "location": location_data,
             "reasoning_details": choice.get("reasoning_details"),
             "used_web_search": web_sources_count > 0,
             "web_sources_count": web_sources_count,
