@@ -1,88 +1,132 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://llumen-ai.onrender.com https://cdn.jsdelivr.net; base-uri 'self'; form-action 'self';"
+    content="
+      default-src 'self';
+      script-src 'self' https://cdn.jsdelivr.net https://unpkg.com;
+      style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com;
+      font-src 'self' https://fonts.gstatic.com;
+      img-src 'self' data: blob: https://*.tile.openstreetmap.org https://unpkg.com;
+      connect-src 'self' https://llumen-ai.onrender.com https://*.tile.openstreetmap.org;
+      object-src 'none';
+      base-uri 'self';
+      form-action 'self';
+    "
   />
   <title>LLUMEN AI</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Montserrat:wght@300;400;500&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="./styles.css" />
-  <script
-    src="https://cdn.jsdelivr.net/npm/marked@14.1.3/marked.min.js"
-    integrity="sha384-k8o8HikHweyzW55Wd3wl18ovJj6vHVYNQeQbeSM0fxx+0WiH4TcccOG9uz8Xd2JR"
-    crossorigin="anonymous"
-  ></script>
-  <script
-    src="https://cdn.jsdelivr.net/npm/dompurify@3.5.2/dist/purify.min.js"
-    crossorigin="anonymous"
-  ></script>
 </head>
 <body>
   <div class="shell">
-    <div class="top-strip">
+    <header class="top-strip">
       <div class="brand">
         <h1>LLUMEN AI</h1>
-        <p>BUILT BY FUZZYKERNEL</p>
+        <p>Built by FuzzyKernel</p>
       </div>
-    </div>
+    </header>
 
     <div class="action-bar">
       <div class="menu-wrap">
-        <button id="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menu-popover">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <button
+          id="menu-toggle"
+          type="button"
+          aria-label="Open menu"
+          aria-expanded="false"
+          aria-controls="menu-popover"
+          title="Menu"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
             <line x1="3" y1="6" x2="21" y2="6" />
             <line x1="3" y1="12" x2="21" y2="12" />
             <line x1="3" y1="18" x2="21" y2="18" />
           </svg>
         </button>
 
-        <div id="menu-popover" class="menu-popover" role="menu" hidden>
-          <button id="new-chat-btn" class="menu-item" type="button" role="menuitem">
+        <div id="menu-popover" class="menu-popover" hidden>
+          <button id="new-chat-btn" class="menu-item" type="button">
             <span>Start a new chat</span>
+            <span aria-hidden="true">+</span>
           </button>
-          <button id="clear-history-btn" class="menu-item" type="button" role="menuitem">
-            <span>Clear tab history</span>
-          </button>
-          <button id="theme-toggle" class="menu-item" type="button" role="menuitem" aria-label="Toggle dark mode">
+          <button id="theme-toggle" class="menu-item" type="button">
             <span id="theme-label">Dark mode</span>
             <span id="theme-icon" aria-hidden="true">🌙</span>
           </button>
-          <div class="menu-divider" role="separator"></div>
-          <div class="menu-section-label">Chat History</div>
+          <button id="clear-history-btn" class="menu-item" type="button">
+            <span>Clear chat history</span>
+            <span aria-hidden="true">×</span>
+          </button>
+          <div class="menu-divider"></div>
+          <div class="menu-section-label">Chats in this tab</div>
           <div id="history-list" class="history-list"></div>
         </div>
       </div>
 
-      <button id="share-btn" class="action-btn" type="button" aria-label="Share conversation" title="Share" hidden>
+      <button
+        id="share-btn"
+        class="action-btn"
+        type="button"
+        aria-label="Share conversation"
+        title="Share"
+        hidden
+      >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/>
-          <polyline points="16 6 12 2 8 6"/>
-          <line x1="12" y1="2" x2="12" y2="15"/>
+          <path d="M12 16V4" />
+          <polyline points="7 9 12 4 17 9" />
+          <path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
         </svg>
       </button>
     </div>
 
-    <div id="messages" class="messages" aria-live="polite"></div>
+    <main id="messages" class="messages" aria-live="polite" aria-label="Conversation"></main>
+
+    <div id="status" class="status" role="status" aria-live="polite"></div>
 
     <form id="chat-form" class="deck">
       <div id="attachment-bar" class="attachment-bar" hidden></div>
-      <textarea id="prompt" placeholder="Ask LLUMEN AI..." maxlength="8000" rows="1"></textarea>
+
+      <textarea
+        id="prompt"
+        rows="1"
+        placeholder="Ask LLUMEN AI..."
+        aria-label="Message LLUMEN AI"
+      ></textarea>
+
       <div class="toolbar">
         <label class="attach-label" for="file-input">+ PDF / Image</label>
-        <input id="file-input" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif" hidden />
-        <button id="mic-btn" class="mic-btn" type="button" title="Voice input" aria-label="Voice input">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="8.5" y="2.5" width="7" height="11.5" rx="3.5" />
-            <path d="M5 10.5v1.5a7 7 0 0 0 14 0v-1.5" />
-            <line x1="12" y1="19" x2="12" y2="22" />
-            <line x1="7.5" y1="22" x2="16.5" y2="22" />
+        <input
+          id="file-input"
+          type="file"
+          accept=".pdf,image/png,image/jpeg,image/webp,image/gif"
+          hidden
+        />
+
+        <button
+          id="mic-btn"
+          class="mic-btn"
+          type="button"
+          aria-label="Voice input"
+          aria-pressed="false"
+          title="Voice input"
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="2" width="6" height="12" rx="3" />
+            <path d="M5 10v1a7 7 0 0 0 14 0v-1" />
+            <line x1="12" y1="18" x2="12" y2="22" />
+            <line x1="8" y1="22" x2="16" y2="22" />
           </svg>
         </button>
+
         <button id="send-btn" class="send-btn" type="submit" aria-label="Send" title="Send">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M21.4 3.2a1.2 1.2 0 0 1 1.4 1.4L17.9 20.6a1.2 1.2 0 0 1-2.2.2l-3.6-6.9-6.9-3.6a1.2 1.2 0 0 1 .2-2.2L21.4 3.2Z" fill="currentColor" />
@@ -91,10 +135,11 @@
         </button>
       </div>
     </form>
-
-    <div id="status" class="status"></div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.7/dist/purify.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>
