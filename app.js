@@ -54,11 +54,37 @@ const state = {
   activeAbort: null,
 };
 
+const activeMaps = new Set();
+
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
 let listening = false;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const destroyActiveMaps = () => {
+  for (const map of activeMaps) {
+    try { map.remove(); } catch (_) {}
+  }
+  activeMaps.clear();
+};
+
+const sanitizeLocation = (loc) => {
+  if (!loc || typeof loc !== "object") return null;
+  const lat = Number(loc.lat);
+  const lon = Number(loc.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+  const name = typeof loc.name === "string" && loc.name.trim()
+    ? loc.name.trim().slice(0, 220)
+    : `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+  const fallbackUrl = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=15/${lat}/${lon}`;
+  const osmUrl =
+    typeof loc.osm_url === "string" && /^https:\/\/www\.openstreetmap\.org\//i.test(loc.osm_url.trim())
+      ? loc.osm_url.trim()
+      : fallbackUrl;
+  return { name, lat, lon, osm_url: osmUrl };
+};
 
 const stopSpeechRecognition = () => {
   if (rec && listening) {
@@ -95,10 +121,12 @@ const sanitizeHistoryEntry = (entry, { persistSafe = true } = {}) => {
     isBoundedSafeImageSrc(entry.imageDataUrl, { allowBlob: !persistSafe })
       ? entry.imageDataUrl
       : null;
+  const safeLocation = role === "assistant" ? sanitizeLocation(entry.location) : null;
   return {
     role,
     content,
     ...(safeImage ? { imageDataUrl: safeImage } : {}),
+    ...(safeLocation ? { location: safeLocation } : {}),
   };
 };
 
@@ -435,6 +463,65 @@ const buildCopyButton = (content) => {
   return copyBtn;
 };
 
+const buildLocationCard = (rawLocation) => {
+  const loc = sanitizeLocation(rawLocation);
+  if (!loc) return null;
+
+  const card = document.createElement("div");
+  card.className = "map-card";
+
+  const header = document.createElement("div");
+  header.className = "map-card-header";
+
+  const titleEl = document.createElement("div");
+  titleEl.className = "map-card-title";
+  titleEl.textContent = loc.name;
+
+  const coordsEl = document.createElement("div");
+  coordsEl.className = "map-card-coords";
+  coordsEl.textContent = `${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}`;
+
+  header.append(titleEl, coordsEl);
+  card.appendChild(header);
+
+  const mapCanvas = document.createElement("div");
+  mapCanvas.className = "map-canvas";
+  card.appendChild(mapCanvas);
+
+  const footer = document.createElement("div");
+  footer.className = "map-card-footer";
+  const link = document.createElement("a");
+  link.href = loc.osm_url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = "Open in OpenStreetMap";
+  footer.appendChild(link);
+  card.appendChild(footer);
+
+  requestAnimationFrame(() => {
+    if (!window.L || !mapCanvas.isConnected) return;
+    try {
+      const map = window.L.map(mapCanvas, {
+        zoomControl: false,
+        attributionControl: false,
+        scrollWheelZoom: false,
+      }).setView([loc.lat, loc.lon], 14);
+
+      window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+      }).addTo(map);
+
+      window.L.marker([loc.lat, loc.lon]).addTo(map);
+      activeMaps.add(map);
+      setTimeout(() => {
+        try { map.invalidateSize(); } catch (_) {}
+      }, 60);
+    } catch (_) {}
+  });
+
+  return card;
+};
+
 const appendUserRow = (content, imageDataUrl = null) => {
   const row = document.createElement("div");
   row.className = "row user";
@@ -455,7 +542,10 @@ const appendUserRow = (content, imageDataUrl = null) => {
   messagesEl.scrollTop = messagesEl.scrollHeight;
 };
 
-const createAssistantRow = (initialText = "", { withSkeleton = false, initialLabel = "Thinking" } = {}) => {
+const createAssistantRow = (
+  initialText = "",
+  { withSkeleton = false, initialLabel = "Thinking", location = null } = {}
+) => {
   const row = document.createElement("div");
   row.className = "row assistant";
 
@@ -494,6 +584,25 @@ const createAssistantRow = (initialText = "", { withSkeleton = false, initialLab
   if (initialText) renderMarkdownInto(textDiv, initialText);
   row.appendChild(textDiv);
 
+  let mapEl = null;
+  const attachLocation = (loc) => {
+    if (mapEl) return;
+    const card = buildLocationCard(loc);
+    if (!card) return;
+    mapEl = card;
+    const copyBtn = row.querySelector(".copy-mini");
+    if (copyBtn) {
+      row.insertBefore(card, copyBtn);
+    } else {
+      row.appendChild(card);
+    }
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  };
+
+  if (location) {
+    attachLocation(location);
+  }
+
   messagesEl.appendChild(row);
   messagesEl.scrollTop = messagesEl.scrollHeight;
 
@@ -507,9 +616,12 @@ const createAssistantRow = (initialText = "", { withSkeleton = false, initialLab
       renderMarkdownInto(textDiv, text);
       messagesEl.scrollTop = messagesEl.scrollHeight;
     },
-    finish(finalText) {
+    finish(finalText, finalLocation = null) {
       if (thinkingWrap) thinkingWrap.classList.add("done");
       renderMarkdownInto(textDiv, finalText);
+      if (finalLocation) {
+        attachLocation(finalLocation);
+      }
       if (!row.querySelector(".copy-mini")) {
         row.appendChild(buildCopyButton(finalText));
       }
@@ -525,12 +637,16 @@ const setStreamActivity = (text, requestChatId) => {
 };
 
 const renderMessages = () => {
+  destroyActiveMaps();
   messagesEl.replaceChildren();
   for (const item of state.history) {
     if (item.role === "user") {
       appendUserRow(item.content, item.imageDataUrl || null);
     } else {
-      const assistantRow = createAssistantRow(item.content, { withSkeleton: false });
+      const assistantRow = createAssistantRow(item.content, {
+        withSkeleton: false,
+        location: item.location || null,
+      });
       assistantRow.row.appendChild(buildCopyButton(item.content));
     }
   }
@@ -562,6 +678,7 @@ document.addEventListener("keydown", (e) => {
 window.addEventListener("beforeunload", () => {
   if (state.activeAbort) state.activeAbort.abort();
   stopSpeechRecognition();
+  destroyActiveMaps();
 });
 
 try {
@@ -760,6 +877,7 @@ formEl.addEventListener("submit", async (e) => {
   state.activeAbort = controller;
 
   let fullReply = "";
+  let responseLocation = null;
   let streamSawDone = false;
 
   try {
@@ -802,6 +920,9 @@ formEl.addEventListener("submit", async (e) => {
           try {
             const parsed = JSON.parse(clean);
             if (parsed.error) throw new Error(parsed.error);
+            if (parsed.location) {
+              responseLocation = sanitizeLocation(parsed.location);
+            }
             const delta = parsed.delta ?? parsed.reply ?? parsed.content ?? "";
             if (delta) {
               fullReply += delta;
@@ -822,6 +943,7 @@ formEl.addEventListener("submit", async (e) => {
     } else {
       const data = await res.json();
       fullReply = data.reply || "";
+      responseLocation = sanitizeLocation(data.location);
       const tokens = fullReply.match(/\S+\s*/g) || [];
       let revealed = "";
       const chunkSize = tokens.length > 180 ? 6 : 3;
@@ -835,8 +957,12 @@ formEl.addEventListener("submit", async (e) => {
 
     if (state.activeRequestChatId === requestChatId) {
       const finalDisplay = controller.signal.aborted && !fullReply ? "Generation stopped." : fullReply;
-      pending.finish(finalDisplay);
-      state.history.push({ role: "assistant", content: finalDisplay });
+      pending.finish(finalDisplay, responseLocation);
+      state.history.push({
+        role: "assistant",
+        content: finalDisplay,
+        ...(responseLocation ? { location: responseLocation } : {}),
+      });
       syncCurrentChatToSession();
       statusEl.textContent = (state.pdfAttached || state.documentContext) ? "PDF context active." : "";
     }
@@ -845,8 +971,12 @@ formEl.addEventListener("submit", async (e) => {
       const msg = err?.name === "AbortError"
         ? (fullReply ? `${fullReply}\n\n*(Stopped)*` : "Request timed out or was stopped.")
         : (err?.message || "Unable to reach the model right now.");
-      pending.finish(msg);
-      state.history.push({ role: "assistant", content: msg });
+      pending.finish(msg, responseLocation);
+      state.history.push({
+        role: "assistant",
+        content: msg,
+        ...(responseLocation ? { location: responseLocation } : {}),
+      });
       syncCurrentChatToSession();
       statusEl.textContent = "";
     }
