@@ -21,181 +21,194 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@400;500;600&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@500;600;700&display=swap"
     rel="stylesheet"
   />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <!-- Scrollable Portfolio-Style Intro -->
+  <!-- Scrollable Intro -->
   <section id="intro-view" class="intro-view" aria-label="LLUMEN AI Introduction">
     <header class="intro-nav">
-      <div class="intro-brand-mini">LLUMEN AI</div>
-      <div class="intro-nav-actions">
-        <button id="intro-theme-toggle" class="intro-icon-btn" type="button" aria-label="Toggle theme" title="Toggle theme">
-          <span id="intro-theme-icon" aria-hidden="true">🌙</span>
-        </button>
-        <button class="intro-skip-btn" type="button" data-open-chat>Open Chat</button>
+      <div class="container nav-inner">
+        <div class="brand-mini">LLUMEN AI</div>
+        <div class="nav-actions">
+          <button id="intro-theme-toggle" class="icon-btn" type="button" aria-label="Toggle theme" title="Toggle theme">
+            <span id="intro-theme-icon" aria-hidden="true">🌙</span>
+          </button>
+          <button class="nav-link-btn" type="button" data-open-chat>Open Chat</button>
+        </div>
       </div>
     </header>
 
-    <!-- Act 1: Hero with live prompt box -->
+    <!-- Act 1: WebGL Hero (12-col aligned) -->
     <div class="intro-hero">
-      <p class="intro-eyebrow reveal-item" data-reveal>FuzzyKernel · LLUMEN AI</p>
-      <h1 class="intro-title reveal-item" data-reveal>Ask anything. Grounded in seconds.</h1>
-      <p class="intro-subtitle reveal-item" data-reveal>
-        Live RSS &amp; Wikipedia grounding, clickable source links, PDF &amp; image analysis, voice input, and embedded Leaflet maps in one workspace.
-      </p>
+      <canvas id="hero-webgl" class="hero-webgl" aria-hidden="true"></canvas>
+      <div class="container grid-12 hero-content" data-scroll-shift="0.12">
+        <div class="col-span-10 col-start-2 hero-stack">
+          <p class="eyebrow reveal-item" data-reveal>FuzzyKernel · LLUMEN AI</p>
+          <h1 class="display-xl reveal-item" data-reveal>Ask anything. Grounded in seconds.</h1>
+          <p class="lead reveal-item" data-reveal>
+            Live RSS &amp; Wikipedia grounding, verified links, PDF &amp; image analysis, voice input, and embedded Leaflet maps in one quiet workspace.
+          </p>
 
-      <form id="intro-prompt-form" class="intro-prompt-box reveal-item" data-reveal>
-        <input
-          id="intro-prompt-input"
-          type="text"
-          placeholder="Ask a question, check updates, or locate a place..."
-          aria-label="Start a chat with LLUMEN AI"
-        />
-        <button type="submit" class="intro-btn-primary">Ask</button>
-      </form>
+          <form id="intro-prompt-form" class="hero-prompt reveal-item" data-reveal>
+            <input
+              id="intro-prompt-input"
+              type="text"
+              placeholder="Ask a question, check updates, or locate a place..."
+              aria-label="Start a chat with LLUMEN AI"
+            />
+            <button type="submit" class="btn-primary">Ask</button>
+          </form>
 
-      <div class="intro-starters reveal-item" data-reveal>
-        <button type="button" class="intro-starter-chip" data-starter-prompt="Latest exam &amp; education updates in India">
-          Latest updates
-        </button>
-        <button type="button" class="intro-starter-chip" data-starter-prompt="Where is Sister Nivedita University located?">
-          Map lookup
-        </button>
-        <button type="button" class="intro-starter-chip" data-starter-prompt="Summarize key concepts from an attached PDF">
-          PDF &amp; Vision
-        </button>
+          <div class="starter-row reveal-item" data-reveal>
+            <button type="button" class="text-chip" data-starter-prompt="Latest exam &amp; education updates in India">
+              Latest updates
+            </button>
+            <button type="button" class="text-chip" data-starter-prompt="Where is Sister Nivedita University located?">
+              Map lookup
+            </button>
+            <button type="button" class="text-chip" data-starter-prompt="Summarize key concepts from an attached PDF">
+              PDF &amp; Vision
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
-    <!-- Act 2: Pill Tabs + Tilted 3-Card Carousel -->
+    <!-- Act 2: Pill Tabs + Open Showcase (No heavy boxes) -->
     <div class="intro-section">
-      <p class="intro-section-kicker reveal-item" data-reveal>Interactive Showcase</p>
-      <h2 class="intro-section-heading reveal-item" data-reveal>Built for real answers, not filler</h2>
-
-      <div class="intro-tabs reveal-item" data-reveal role="tablist" aria-label="LLUMEN AI capabilities">
-        <button type="button" class="intro-tab is-active" role="tab" aria-selected="true" data-tab="rss">
-          Live News &amp; RSS
-        </button>
-        <button type="button" class="intro-tab" role="tab" aria-selected="false" data-tab="links">
-          Verified Links
-        </button>
-        <button type="button" class="intro-tab" role="tab" aria-selected="false" data-tab="vision">
-          PDF &amp; Vision
-        </button>
-        <button type="button" class="intro-tab" role="tab" aria-selected="false" data-tab="maps">
-          Map Previews
-        </button>
-        <button type="button" class="intro-tab" role="tab" aria-selected="false" data-tab="voice">
-          Voice Input
-        </button>
-      </div>
-
-      <div class="intro-carousel reveal-item" data-reveal>
-        <article class="carousel-card side-left" data-slide-index="0">
-          <span class="carousel-tag">Grounding</span>
-          <h3>Google News RSS + Jina + Wiki</h3>
-          <p>Zero-key retrieval keeps dates and headlines anchored to the present.</p>
-        </article>
-        <article id="carousel-center" class="carousel-card center" data-slide-index="1">
-          <span id="carousel-tag" class="carousel-tag">Live News &amp; RSS</span>
-          <h3 id="carousel-title">Current headlines without stale memory</h3>
-          <p id="carousel-copy">Fetches recent reports and optional reader excerpts before generating an answer.</p>
-        </article>
-        <article class="carousel-card side-right" data-slide-index="2">
-          <span class="carousel-tag">Workspace</span>
-          <h3>FastAPI + Tab-Scoped History</h3>
-          <p>Clean dark &amp; light UI with instant handoff into the live chat deck.</p>
-        </article>
-      </div>
-    </div>
-
-    <!-- Act 3: 3-Step Split + Mock Chat -->
-    <div class="intro-section intro-split">
-      <div class="intro-steps">
-        <p class="intro-section-kicker reveal-item" data-reveal>Workflow</p>
-        <h2 class="intro-section-heading reveal-item" data-reveal>Three steps from prompt to proof</h2>
-
-        <div class="intro-step-card reveal-item" data-reveal>
-          <span class="step-num">1</span>
-          <div>
-            <h3>Ask, speak, or attach</h3>
-            <p>Type a prompt, use voice input, or attach a PDF / image.</p>
-          </div>
+      <div class="container grid-12">
+        <div class="col-span-4">
+          <p class="eyebrow reveal-item" data-reveal>Capabilities</p>
+          <h2 class="heading-lg reveal-item" data-reveal>Built for real answers, not filler.</h2>
         </div>
 
-        <div class="intro-step-card reveal-item" data-reveal>
-          <span class="step-num">2</span>
-          <div>
-            <h3>Ground with live web &amp; geocoding</h3>
-            <p>Combines RSS/Wikipedia results with Nominatim or Geoapify coordinates.</p>
+        <div class="col-span-8">
+          <div class="tab-bar reveal-item" data-reveal role="tablist" aria-label="LLUMEN AI capabilities">
+            <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="rss">
+              Live News &amp; RSS
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="links">
+              Verified Links
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="vision">
+              PDF &amp; Vision
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="maps">
+              Map Previews
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="voice">
+              Voice Input
+            </button>
           </div>
-        </div>
 
-        <div class="intro-step-card reveal-item" data-reveal>
-          <span class="step-num">3</span>
-          <div>
-            <h3>Read with links &amp; map cards</h3>
-            <p>Sanitized Markdown links and embedded Leaflet previews stay right in the thread.</p>
+          <div class="showcase-panel reveal-item" data-reveal data-scroll-shift="-0.04">
+            <span id="carousel-tag" class="mono-meta">01 / Live News &amp; RSS</span>
+            <h3 id="carousel-title" class="heading-md">Current headlines without stale memory</h3>
+            <p id="carousel-copy" class="body-muted">
+              Combines Google News RSS, optional Jina Reader excerpts, and Wikipedia summaries grounded to the current date.
+            </p>
           </div>
-        </div>
-      </div>
-
-      <div class="intro-preview-shell">
-        <div class="mock-bubble mock-user reveal-item" data-reveal>
-          Where is Sister Nivedita University located?
-        </div>
-        <div class="mock-bubble mock-assistant reveal-item" data-reveal>
-          <p>Located in Action Area I, New Town, Kolkata, West Bengal — with a verified map card below.</p>
-        </div>
-        <div class="mock-map-card reveal-item" data-reveal>
-          <div class="mock-map-header">
-            <strong>Sister Nivedita University, New Town, Kolkata</strong>
-            <span>22.5816, 88.4589</span>
-          </div>
-          <div class="mock-map-surface" aria-hidden="true">
-            <div class="mock-map-pin"></div>
-            <span class="mock-map-badge">Leaflet + OpenStreetMap</span>
-          </div>
-          <div class="mock-map-footer">Open in OpenStreetMap ↗</div>
         </div>
       </div>
     </div>
 
-    <!-- Act 4: 3-Column Value Strip -->
-    <div class="intro-section">
-      <div class="intro-values">
-        <div class="intro-value-card reveal-item" data-reveal>
-          <h3>Keyless Resilience</h3>
+    <!-- Act 3: 3-Step Split + Minimal Chat Preview -->
+    <div class="intro-section hairline-top">
+      <div class="container grid-12">
+        <div class="col-span-5 steps-col">
+          <p class="eyebrow reveal-item" data-reveal>Workflow</p>
+          <h2 class="heading-lg reveal-item" data-reveal>Three steps from prompt to proof.</h2>
+
+          <ol class="step-list">
+            <li class="step-item reveal-item" data-reveal>
+              <span class="step-index mono-meta">01</span>
+              <div>
+                <h3>Ask, speak, or attach</h3>
+                <p>Type a prompt, use voice input, or attach a PDF or image.</p>
+              </div>
+            </li>
+            <li class="step-item reveal-item" data-reveal>
+              <span class="step-index mono-meta">02</span>
+              <div>
+                <h3>Ground with live web &amp; geocoding</h3>
+                <p>Combines RSS and Wikipedia results with Nominatim or Geoapify coordinates.</p>
+              </div>
+            </li>
+            <li class="step-item reveal-item" data-reveal>
+              <span class="step-index mono-meta">03</span>
+              <div>
+                <h3>Read with links &amp; map cards</h3>
+                <p>Sanitized Markdown links and embedded Leaflet previews stay right in the thread.</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+
+        <div class="col-span-6 col-start-7 preview-col" data-scroll-shift="0.06">
+          <div class="mock-chat">
+            <div class="mock-user reveal-item" data-reveal>
+              Where is Sister Nivedita University located?
+            </div>
+            <div class="mock-assistant reveal-item" data-reveal>
+              Located in Action Area I, New Town, Kolkata, West Bengal — with a verified map preview below.
+            </div>
+            <div class="mock-map reveal-item" data-reveal>
+              <div class="mock-map-head">
+                <strong>Sister Nivedita University, New Town</strong>
+                <span class="mono-meta">22.5816, 88.4589</span>
+              </div>
+              <div class="mock-map-grid" aria-hidden="true">
+                <div class="mock-pin"></div>
+              </div>
+              <div class="mock-map-foot">Open in OpenStreetMap ↗</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Act 4: Quiet 3-Column Principles (Borderless, hairline-only) -->
+    <div class="intro-section hairline-top">
+      <div class="container grid-12">
+        <div class="col-span-4 principle reveal-item" data-reveal>
+          <span class="mono-meta">01 · Resilience</span>
+          <h3>Keyless Grounding</h3>
           <p>RSS, Jina Reader, Wikipedia, and Nominatim work without paid lock-in.</p>
         </div>
-        <div class="intro-value-card reveal-item" data-reveal>
+        <div class="col-span-4 principle reveal-item" data-reveal>
+          <span class="mono-meta">02 · Security</span>
           <h3>CSP &amp; SRI Hardened</h3>
           <p>DOMPurify link sanitization, strict CSP headers, and SRI-pinned scripts.</p>
         </div>
-        <div class="intro-value-card reveal-item" data-reveal>
-          <h3>Session-Private</h3>
-          <p>Tab chat history lives in sessionStorage and clears cleanly on exit.</p>
+        <div class="col-span-4 principle reveal-item" data-reveal>
+          <span class="mono-meta">03 · Privacy</span>
+          <h3>Session-Scoped</h3>
+          <p>Tab chat history stays in sessionStorage and clears cleanly on exit.</p>
         </div>
       </div>
     </div>
 
-    <!-- Act 5: Thin Marquee + Final CTA -->
+    <!-- Act 5: Thin Marquee + Launch Gate -->
     <div class="intro-marquee reveal-item" data-reveal aria-hidden="true">
-      <div class="intro-marquee-track">
+      <div class="intro-marquee-track mono-meta">
         <span>FastAPI · Render · OpenRouter · Google News RSS · Jina Reader · Wikipedia · Nominatim · Geoapify · Leaflet · FuzzyKernel ·</span>
         <span>FastAPI · Render · OpenRouter · Google News RSS · Jina Reader · Wikipedia · Nominatim · Geoapify · Leaflet · FuzzyKernel ·</span>
       </div>
     </div>
 
     <div class="intro-launch">
-      <h2 class="intro-launch-title reveal-item" data-reveal>Ready to open the workspace?</h2>
-      <p class="intro-launch-sub reveal-item" data-reveal>Developed by Shumaisul Islam &amp; Adrish Mondal under FuzzyKernel.</p>
-      <div class="reveal-item" data-reveal>
-        <button class="intro-btn-primary intro-btn-lg" type="button" data-open-chat>Launch LLUMEN AI Chat</button>
+      <div class="container grid-12">
+        <div class="col-span-8 col-start-3 launch-stack">
+          <h2 class="heading-xl reveal-item" data-reveal>Ready to open the workspace?</h2>
+          <p class="body-muted reveal-item" data-reveal>Developed by Shumaisul Islam &amp; Adrish Mondal under FuzzyKernel.</p>
+          <div class="reveal-item" data-reveal>
+            <button class="btn-primary btn-lg" type="button" data-open-chat>Launch LLUMEN AI Chat</button>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -307,7 +320,7 @@
         <button id="send-btn" class="send-btn" type="submit" aria-label="Send" title="Send">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M21.4 3.2a1.2 1.2 0 0 1 1.4 1.4L17.9 20.6a1.2 1.2 0 0 1-2.2.2l-3.6-6.9-6.9-3.6a1.2 1.2 0 0 1 .2-2.2L21.4 3.2Z" fill="currentColor" />
-            <path d="M21.6 3.4 11.4 13.6" stroke="#6366f1" stroke-width="2.2" stroke-linecap="round" />
+            <path d="M21.6 3.4 11.4 13.6" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" />
           </svg>
         </button>
       </div>
