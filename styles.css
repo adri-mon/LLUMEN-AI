@@ -493,30 +493,33 @@ html.dark-mode .hero-webgl {
   border-bottom: 1px solid var(--border);
 }
 
-.mock-map-grid {
-  height: 144px;
-  background:
-    linear-gradient(var(--border) 1px, transparent 1px) 0 0 / 28px 28px,
-    linear-gradient(90deg, var(--border) 1px, transparent 1px) 0 0 / 28px 28px,
-    var(--bg);
-  display: grid;
-  place-items: center;
+.mock-map-leaflet {
+  width: 100%;
+  height: 168px;
+  background: var(--bg);
+  filter: grayscale(1);
+  pointer-events: none;
 }
 
-.mock-pin {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 18%, transparent);
+html.dark-mode .mock-map-leaflet .leaflet-tile-pane {
+  filter: invert(0.94) contrast(1.06);
 }
 
 .mock-map-foot {
   padding: 8px 14px;
   font-size: 0.8rem;
   font-weight: 500;
-  color: var(--text);
   border-top: 1px solid var(--border);
+}
+
+.mock-map-foot a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.mock-map-foot a:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .principle {
