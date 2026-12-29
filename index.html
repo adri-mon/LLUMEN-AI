@@ -24,16 +24,127 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@400;500;600&display=swap"
     rel="stylesheet"
   />
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    integrity="sha384-REPLACE_WITH_VERIFIED_LEAFLET_CSS_SHA384"
-    crossorigin="anonymous"
-  />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="shell">
+  <!-- Scrollable Portfolio-Style Intro -->
+  <section id="intro-view" class="intro-view" aria-label="LLUMEN AI Introduction">
+    <nav class="intro-nav">
+      <div class="intro-brand-mini">LLUMEN AI</div>
+      <div class="intro-nav-actions">
+        <button id="intro-theme-toggle" class="intro-icon-btn" type="button" aria-label="Toggle theme" title="Toggle theme">
+          <span id="intro-theme-icon" aria-hidden="true">🌙</span>
+        </button>
+        <button class="intro-skip-btn" type="button" data-open-chat>Skip to chat</button>
+      </div>
+    </nav>
+
+    <!-- Act 1: Hero -->
+    <div class="intro-hero">
+      <p class="intro-eyebrow reveal-item" data-reveal>A FuzzyKernel Project</p>
+      <h1 class="intro-title reveal-item" data-reveal>LLUMEN AI</h1>
+      <p class="intro-subtitle reveal-item" data-reveal>
+        Grounded answers, clickable source links, document &amp; image analysis, voice input, and live map previews — all in one fast, minimal workspace.
+      </p>
+      <div class="intro-cta-row reveal-item" data-reveal>
+        <button class="intro-btn-primary" type="button" data-open-chat>Open LLUMEN AI</button>
+        <a class="intro-btn-secondary" href="#capabilities">Explore capabilities</a>
+      </div>
+      <div class="intro-scroll-cue reveal-item" data-reveal aria-hidden="true">
+        <span>Scroll to explore</span>
+        <span class="intro-scroll-arrow">↓</span>
+      </div>
+    </div>
+
+    <!-- Act 2: Capabilities (each card reveals individually on scroll) -->
+    <div id="capabilities" class="intro-section">
+      <p class="intro-section-kicker reveal-item" data-reveal>Capabilities</p>
+      <h2 class="intro-section-heading reveal-item" data-reveal>Built to stay grounded and useful</h2>
+
+      <div class="intro-feature-list">
+        <article class="intro-feature-card reveal-item" data-reveal>
+          <span class="intro-feature-index">01</span>
+          <h3>Live Search &amp; RSS Grounding</h3>
+          <p>Pulls current headlines via Google News RSS, optional Jina Reader excerpts, and Wikipedia summaries without relying on stale timelines.</p>
+        </article>
+
+        <article class="intro-feature-card reveal-item" data-reveal>
+          <span class="intro-feature-index">02</span>
+          <h3>Verified Reference Links</h3>
+          <p>Formats official portals, news sources, and bare URLs as clean, clickable Markdown links with a strict sanitizer.</p>
+        </article>
+
+        <article class="intro-feature-card reveal-item" data-reveal>
+          <span class="intro-feature-index">03</span>
+          <h3>PDF, Image &amp; Voice Ready</h3>
+          <p>Attach PDFs for context, upload images for vision analysis, or speak prompts directly with built-in voice input.</p>
+        </article>
+
+        <article class="intro-feature-card reveal-item" data-reveal>
+          <span class="intro-feature-index">04</span>
+          <h3>Embedded Map Previews</h3>
+          <p>Detects location queries automatically using Nominatim (with optional Geoapify fallback) and renders a compact Leaflet map card right inside chat.</p>
+        </article>
+      </div>
+    </div>
+
+    <!-- Act 3: Mock Chat + Map Preview (each element reveals one by one) -->
+    <div class="intro-section">
+      <p class="intro-section-kicker reveal-item" data-reveal>Preview</p>
+      <h2 class="intro-section-heading reveal-item" data-reveal>How a response looks inside LLUMEN</h2>
+
+      <div class="intro-preview-shell">
+        <div class="mock-bubble mock-user reveal-item" data-reveal>
+          Where is Sister Nivedita University located?
+        </div>
+
+        <div class="mock-bubble mock-assistant reveal-item" data-reveal>
+          <p>Sister Nivedita University is located in Action Area I, New Town, Kolkata, West Bengal, India.</p>
+        </div>
+
+        <div class="mock-map-card reveal-item" data-reveal>
+          <div class="mock-map-header">
+            <strong>Sister Nivedita University, New Town, Kolkata</strong>
+            <span>22.5816, 88.4589</span>
+          </div>
+          <div class="mock-map-surface" aria-hidden="true">
+            <div class="mock-map-pin"></div>
+            <span class="mock-map-badge">Leaflet + OpenStreetMap</span>
+          </div>
+          <div class="mock-map-footer">
+            <span>Open in OpenStreetMap ↗</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Act 4: Stack Strip (each chip reveals individually) -->
+    <div class="intro-section">
+      <p class="intro-section-kicker reveal-item" data-reveal>Architecture</p>
+      <h2 class="intro-section-heading reveal-item" data-reveal>Lightweight by design</h2>
+      <div class="intro-stack-grid">
+        <div class="intro-stack-pill reveal-item" data-reveal>FastAPI on Render</div>
+        <div class="intro-stack-pill reveal-item" data-reveal>OpenRouter Free Models</div>
+        <div class="intro-stack-pill reveal-item" data-reveal>Google News RSS + Jina + Wikipedia</div>
+        <div class="intro-stack-pill reveal-item" data-reveal>Nominatim / Geoapify</div>
+        <div class="intro-stack-pill reveal-item" data-reveal>Leaflet Map Cards</div>
+        <div class="intro-stack-pill reveal-item" data-reveal>Tab-Scoped Session History</div>
+      </div>
+    </div>
+
+    <!-- Act 5: Final Launch Gate -->
+    <div class="intro-launch">
+      <h2 class="intro-launch-title reveal-item" data-reveal>Ready to ask something?</h2>
+      <p class="intro-launch-sub reveal-item" data-reveal>Developed by Shumaisul Islam &amp; Adrish Mondal under FuzzyKernel.</p>
+      <div class="intro-cta-row reveal-item" data-reveal>
+        <button class="intro-btn-primary intro-btn-lg" type="button" data-open-chat>Launch LLUMEN AI Chat</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Chat Workspace -->
+  <div id="chat-shell" class="shell" hidden>
     <header class="top-strip">
       <div class="brand">
         <h1>LLUMEN AI</h1>
@@ -59,6 +170,10 @@
         </button>
 
         <div id="menu-popover" class="menu-popover" hidden>
+          <button id="back-to-intro-btn" class="menu-item" type="button">
+            <span>View intro</span>
+            <span aria-hidden="true">↺</span>
+          </button>
           <button id="new-chat-btn" class="menu-item" type="button">
             <span>Start a new chat</span>
             <span aria-hidden="true">+</span>
@@ -142,13 +257,13 @@
     </form>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/marked@14.1.3/marked.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.7/dist/purify.min.js"></script>
   <script
-    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-    integrity="sha384-REPLACE_WITH_VERIFIED_LEAFLET_JS_SHA384"
+    src="https://cdn.jsdelivr.net/npm/marked@14.1.3/marked.min.js"
+    integrity="sha384-k8o8HikHweyzW55Wd3wl18ovJj6vHVYNQeQbeSM0fxx+0WiH4TcccOG9uz8Xd2JR"
     crossorigin="anonymous"
   ></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.7/dist/purify.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>
