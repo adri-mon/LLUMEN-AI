@@ -15,33 +15,33 @@ const COLD_START_HINT_MS = 4500;
 
 const COPY_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
 const CHECK_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
-const SEND_ICON_SVG = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21.4 3.2a1.2 1.2 0 0 1 1.4 1.4L17.9 20.6a1.2 1.2 0 0 1-2.2.2l-3.6-6.9-6.9-3.6a1.2 1.2 0 0 1 .2-2.2L21.4 3.2Z" fill="currentColor" /><path d="M21.6 3.4 11.4 13.6" stroke="#6366f1" stroke-width="2.2" stroke-linecap="round" /></svg>`;
+const SEND_ICON_SVG = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21.4 3.2a1.2 1.2 0 0 1 1.4 1.4L17.9 20.6a1.2 1.2 0 0 1-2.2.2l-3.6-6.9-6.9-3.6a1.2 1.2 0 0 1 .2-2.2L21.4 3.2Z" fill="currentColor" /><path d="M21.6 3.4 11.4 13.6" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" /></svg>`;
 const STOP_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" /></svg>`;
 const PDF_ICON_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
 
 const SHOWCASE_TABS = {
   rss: {
-    tag: "Live News & RSS",
+    tag: "01 / Live News & RSS",
     title: "Current headlines without stale memory",
     copy: "Combines Google News RSS, optional Jina Reader excerpts, and Wikipedia summaries grounded to the current date.",
   },
   links: {
-    tag: "Verified Links",
+    tag: "02 / Verified Links",
     title: "Clickable sources with strict sanitization",
     copy: "Formats reference URLs as safe Markdown links and auto-links bare https:// addresses outside code blocks.",
   },
   vision: {
-    tag: "PDF & Vision",
+    tag: "03 / PDF & Vision",
     title: "Analyze documents and images in context",
     copy: "Attach PDFs for grounded Q&A or upload images for vision responses with clean chip controls.",
   },
   maps: {
-    tag: "Map Previews",
+    tag: "04 / Map Previews",
     title: "Embedded Leaflet cards for place queries",
     copy: "Uses Nominatim with optional Geoapify fallback to render a compact map and OpenStreetMap link.",
   },
   voice: {
-    tag: "Voice Input",
+    tag: "05 / Voice Input",
     title: "Dictate prompts hands-free",
     copy: "Built-in speech recognition fills the composer directly so you can ask and iterate faster.",
   },
@@ -49,6 +49,7 @@ const SHOWCASE_TABS = {
 
 const htmlEl = document.documentElement;
 const introViewEl = document.getElementById("intro-view");
+const heroCanvas = document.getElementById("hero-webgl");
 const chatShellEl = document.getElementById("chat-shell");
 const introThemeBtn = document.getElementById("intro-theme-toggle");
 const introThemeIcon = document.getElementById("intro-theme-icon");
@@ -94,13 +95,139 @@ const state = {
 
 const activeMaps = new Set();
 let revealObserver = null;
+let scrollTicking = false;
+let webglStopFn = null;
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
 let listening = false;
-
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Lightweight native WebGL hero shader (no external library needed)
+const initHeroWebGL = () => {
+  if (!heroCanvas || webglStopFn) return;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const gl = heroCanvas.getContext("webgl", { alpha: true, antialias: true });
+  if (!gl) return;
+
+  const vsSrc = `
+    attribute vec2 a_pos;
+    void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }
+  `;
+  const fsSrc = `
+    precision mediump float;
+    uniform vec2 u_res;
+    uniform float u_time;
+    uniform vec2 u_mouse;
+    uniform float u_dark;
+    void main() {
+      vec2 uv = gl_FragCoord.xy / u_res.xy;
+      vec2 p = uv - 0.5;
+      p.x *= u_res.x / max(u_res.y, 1.0);
+      vec2 m = (u_mouse - 0.5) * vec2(0.35, -0.35);
+      float d = length(p - m);
+      float wave = sin(d * 10.0 - u_time * 1.1) * 0.5 + 0.5;
+      float ring = smoothstep(0.62, 0.0, d) * wave;
+      vec3 accent = vec3(0.388, 0.400, 0.945);
+      float alpha = ring * (u_dark > 0.5 ? 0.28 : 0.14);
+      gl_FragColor = vec4(accent, alpha);
+    }
+  `;
+
+  const compile = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
+  };
+  const vs = compile(gl.VERTEX_SHADER, vsSrc);
+  const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+  if (!vs || !fs) return;
+  const prog = gl.createProgram();
+  gl.attachShader(prog, vs);
+  gl.attachShader(prog, fs);
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+  gl.useProgram(prog);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, "a_pos");
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const uRes = gl.getUniformLocation(prog, "u_res");
+  const uTime = gl.getUniformLocation(prog, "u_time");
+  const uMouse = gl.getUniformLocation(prog, "u_mouse");
+  const uDark = gl.getUniformLocation(prog, "u_dark");
+
+  let mx = 0.65, my = 0.35, rafId = 0, running = true;
+  const resize = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const w = heroCanvas.clientWidth || 1;
+    const h = heroCanvas.clientHeight || 1;
+    heroCanvas.width = Math.round(w * dpr);
+    heroCanvas.height = Math.round(h * dpr);
+    gl.viewport(0, 0, heroCanvas.width, heroCanvas.height);
+  };
+  const onMove = (e) => {
+    const rect = heroCanvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    mx = (e.clientX - rect.left) / rect.width;
+    my = (e.clientY - rect.top) / rect.height;
+  };
+  window.addEventListener("resize", resize);
+  window.addEventListener("pointermove", onMove, { passive: true });
+  resize();
+
+  const render = (t) => {
+    if (!running) return;
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(uRes, heroCanvas.width, heroCanvas.height);
+    gl.uniform1f(uTime, t * 0.001);
+    gl.uniform2f(uMouse, mx, my);
+    gl.uniform1f(uDark, htmlEl.classList.contains("dark-mode") ? 1.0 : 0.0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    rafId = requestAnimationFrame(render);
+  };
+  rafId = requestAnimationFrame(render);
+
+  webglStopFn = () => {
+    running = false;
+    cancelAnimationFrame(rafId);
+    window.removeEventListener("resize", resize);
+    window.removeEventListener("pointermove", onMove);
+    webglStopFn = null;
+  };
+};
+
+// Scroll-linked subtle parallax motion
+const updateScrollMotion = () => {
+  scrollTicking = false;
+  if (introViewEl?.hidden) return;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const y = window.scrollY || 0;
+  document.querySelectorAll("[data-scroll-shift]").forEach((el) => {
+    const speed = Number(el.getAttribute("data-scroll-shift")) || 0;
+    const offset = Math.max(-36, Math.min(36, y * speed * -0.15));
+    el.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0)`;
+  });
+};
+
+window.addEventListener(
+  "scroll",
+  () => {
+    if (!scrollTicking) {
+      scrollTicking = true;
+      requestAnimationFrame(updateScrollMotion);
+    }
+  },
+  { passive: true }
+);
+
+// Staggered one-by-one reveal observer
 const initScrollReveals = () => {
   const items = document.querySelectorAll("[data-reveal]");
   if (!items.length) return;
@@ -112,20 +239,24 @@ const initScrollReveals = () => {
     return;
   }
 
+  let batchIndex = 0;
   revealObserver = new IntersectionObserver(
     (entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("is-visible");
-          revealObserver.unobserve(entry.target);
-        }
+      const visible = entries.filter((e) => e.isIntersecting);
+      visible.forEach((entry, i) => {
+        const delay = Math.min(i * 70, 280);
+        entry.target.style.setProperty("--reveal-delay", `${delay}ms`);
+        entry.target.classList.add("is-visible");
+        revealObserver.unobserve(entry.target);
+        batchIndex += 1;
       });
     },
-    { threshold: 0.22, rootMargin: "0px 0px -6% 0px" }
+    { threshold: 0.18, rootMargin: "0px 0px -6% 0px" }
   );
 
   items.forEach((el) => {
     el.classList.remove("is-visible");
+    el.style.removeProperty("--reveal-delay");
     revealObserver.observe(el);
   });
 };
@@ -135,13 +266,16 @@ const showView = (viewName) => {
   if (introViewEl) introViewEl.hidden = isChat;
   if (chatShellEl) chatShellEl.hidden = !isChat;
   if (isChat) {
+    if (webglStopFn) webglStopFn();
     setMenuOpen(false);
     autoResizeTextarea();
     messagesEl.scrollTop = messagesEl.scrollHeight;
     promptEl?.focus({ preventScroll: true });
   } else {
     window.scrollTo({ top: 0, behavior: "auto" });
+    initHeroWebGL();
     initScrollReveals();
+    updateScrollMotion();
   }
 };
 
@@ -233,12 +367,10 @@ const sanitizeChatRecord = (chat) => {
 };
 
 const buildBoundedPayloadHistory = (history) =>
-  history
-    .slice(-MAX_HISTORY_TURNS)
-    .map((m) => ({
-      role: m.role,
-      content: String(m.content || "").slice(0, MAX_MESSAGE_CHARS),
-    }));
+  history.slice(-MAX_HISTORY_TURNS).map((m) => ({
+    role: m.role,
+    content: String(m.content || "").slice(0, MAX_MESSAGE_CHARS),
+  }));
 
 const autoResizeTextarea = () => {
   promptEl.style.height = "auto";
@@ -247,10 +379,7 @@ const autoResizeTextarea = () => {
 
 const copyTextFallback = async (text) => {
   if (navigator.clipboard && window.isSecureContext) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch (_) {}
+    try { await navigator.clipboard.writeText(text); return true; } catch (_) {}
   }
   const ta = document.createElement("textarea");
   ta.value = text;
@@ -292,9 +421,7 @@ const loadSessionChats = () => {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed.map(sanitizeChatRecord).filter(Boolean).slice(0, MAX_STORED_CHATS);
-  } catch (_) {
-    return [];
-  }
+  } catch (_) { return []; }
 };
 
 const saveSessionChats = () => {
@@ -305,11 +432,8 @@ const saveSessionChats = () => {
         sessionStorage.setItem(SESSION_CHATS_KEY, JSON.stringify(list));
         return;
       } catch (err) {
-        if (err?.name === "QuotaExceededError") {
-          list = list.slice(0, -1);
-        } else {
-          return;
-        }
+        if (err?.name === "QuotaExceededError") list = list.slice(0, -1);
+        else return;
       }
     }
     sessionStorage.removeItem(SESSION_CHATS_KEY);
@@ -331,11 +455,8 @@ const syncCurrentChatToSession = () => {
     updatedAt: Date.now(),
     history: snapshot,
   };
-  if (existingIdx >= 0) {
-    state.chats[existingIdx] = entry;
-  } else {
-    state.chats.unshift(entry);
-  }
+  if (existingIdx >= 0) state.chats[existingIdx] = entry;
+  else state.chats.unshift(entry);
   state.chats.sort((a, b) => b.updatedAt - a.updatedAt);
   saveSessionChats();
   renderHistoryList();
@@ -370,7 +491,6 @@ const renderHistoryList = () => {
   for (const chat of state.chats) {
     const row = document.createElement("div");
     row.className = `history-row${chat.id === state.activeChatId ? " active" : ""}`;
-
     const openBtn = document.createElement("button");
     openBtn.type = "button";
     openBtn.className = "history-open-btn";
@@ -391,12 +511,10 @@ const renderHistoryList = () => {
       renderHistoryList();
       setMenuOpen(false);
     });
-
     const delBtn = document.createElement("button");
     delBtn.type = "button";
     delBtn.className = "history-del-btn";
     delBtn.setAttribute("aria-label", `Delete ${chat.title}`);
-    delBtn.title = "Delete chat";
     delBtn.textContent = "×";
     delBtn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -415,9 +533,7 @@ const renderHistoryList = () => {
       }
       renderHistoryList();
     });
-
-    row.appendChild(openBtn);
-    row.appendChild(delBtn);
+    row.append(openBtn, delBtn);
     historyListEl.appendChild(row);
   }
 };
@@ -427,13 +543,11 @@ const syncSendButtonState = () => {
     sendBtn.type = "button";
     sendBtn.classList.add("stopping");
     sendBtn.setAttribute("aria-label", "Stop generating");
-    sendBtn.title = "Stop";
     sendBtn.innerHTML = STOP_ICON_SVG;
   } else {
     sendBtn.type = "submit";
     sendBtn.classList.remove("stopping");
     sendBtn.setAttribute("aria-label", "Send");
-    sendBtn.title = "Send";
     sendBtn.innerHTML = SEND_ICON_SVG;
   }
 };
@@ -441,7 +555,6 @@ const syncSendButtonState = () => {
 const renderAttachments = () => {
   attachmentBarEl.replaceChildren();
   const chips = [];
-
   if (state.pdfAttached || state.documentContext) {
     chips.push({
       kind: "PDF",
@@ -456,7 +569,6 @@ const renderAttachments = () => {
       },
     });
   }
-
   if (state.pendingImageDataUrl && isBoundedSafeImageSrc(state.pendingImageDataUrl)) {
     chips.push({
       kind: "IMAGE",
@@ -470,12 +582,10 @@ const renderAttachments = () => {
       },
     });
   }
-
   attachmentBarEl.hidden = chips.length === 0;
   for (const c of chips) {
     const chip = document.createElement("div");
-    chip.className = c.kind === "PDF" ? "attachment-chip pdf" : "attachment-chip";
-
+    chip.className = "attachment-chip";
     if (c.imageDataUrl) {
       const thumb = document.createElement("img");
       thumb.className = "attachment-thumb";
@@ -488,34 +598,24 @@ const renderAttachments = () => {
       docIcon.innerHTML = PDF_ICON_SVG;
       chip.appendChild(docIcon);
     }
-
     const kind = document.createElement("span");
     kind.className = "attachment-kind";
     kind.textContent = c.kind;
-    chip.appendChild(kind);
-
     const name = document.createElement("span");
     name.className = "attachment-name";
     name.textContent = c.name;
-    name.title = c.name;
-    chip.appendChild(name);
-
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
     removeBtn.className = "attachment-remove";
     removeBtn.setAttribute("aria-label", `Remove ${c.name}`);
-    removeBtn.title = "Remove";
     removeBtn.textContent = "×";
     removeBtn.addEventListener("click", c.onRemove);
-    chip.appendChild(removeBtn);
-
+    chip.append(kind, name, removeBtn);
     attachmentBarEl.appendChild(chip);
   }
 };
 
-const syncShareVisibility = () => {
-  shareBtn.hidden = state.history.length === 0;
-};
+const syncShareVisibility = () => { shareBtn.hidden = state.history.length === 0; };
 
 const setTheme = (dark) => {
   htmlEl.classList.toggle("dark-mode", dark);
@@ -531,22 +631,16 @@ const buildCopyButton = (content) => {
   copyBtn.type = "button";
   copyBtn.className = "copy-mini";
   copyBtn.setAttribute("aria-label", "Copy answer");
-  copyBtn.title = "Copy";
   copyBtn.innerHTML = COPY_ICON_SVG;
-
   copyBtn.addEventListener("click", async () => {
     const ok = await copyTextFallback(content);
     if (ok) {
       copyBtn.classList.add("copied");
       copyBtn.innerHTML = CHECK_ICON_SVG;
-      copyBtn.title = "Copied!";
       setTimeout(() => {
         copyBtn.classList.remove("copied");
         copyBtn.innerHTML = COPY_ICON_SVG;
-        copyBtn.title = "Copy";
       }, 1600);
-    } else {
-      statusEl.textContent = "Copy not supported in this browser.";
     }
   });
   return copyBtn;
@@ -555,28 +649,19 @@ const buildCopyButton = (content) => {
 const buildLocationCard = (rawLocation) => {
   const loc = sanitizeLocation(rawLocation);
   if (!loc) return null;
-
   const card = document.createElement("div");
   card.className = "map-card";
-
   const header = document.createElement("div");
   header.className = "map-card-header";
-
   const titleEl = document.createElement("div");
   titleEl.className = "map-card-title";
   titleEl.textContent = loc.name;
-
   const coordsEl = document.createElement("div");
   coordsEl.className = "map-card-coords";
   coordsEl.textContent = `${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}`;
-
   header.append(titleEl, coordsEl);
-  card.appendChild(header);
-
   const mapCanvas = document.createElement("div");
   mapCanvas.className = "map-canvas";
-  card.appendChild(mapCanvas);
-
   const footer = document.createElement("div");
   footer.className = "map-card-footer";
   const link = document.createElement("a");
@@ -585,7 +670,7 @@ const buildLocationCard = (rawLocation) => {
   link.rel = "noopener noreferrer";
   link.textContent = "Open in OpenStreetMap";
   footer.appendChild(link);
-  card.appendChild(footer);
+  card.append(header, mapCanvas, footer);
 
   requestAnimationFrame(() => {
     if (!window.L || !mapCanvas.isConnected) return;
@@ -595,26 +680,18 @@ const buildLocationCard = (rawLocation) => {
         attributionControl: false,
         scrollWheelZoom: false,
       }).setView([loc.lat, loc.lon], 14);
-
-      window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-      }).addTo(map);
-
+      window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
       window.L.marker([loc.lat, loc.lon]).addTo(map);
       activeMaps.add(map);
-      setTimeout(() => {
-        try { map.invalidateSize(); } catch (_) {}
-      }, 60);
+      setTimeout(() => { try { map.invalidateSize(); } catch (_) {} }, 60);
     } catch (_) {}
   });
-
   return card;
 };
 
 const appendUserRow = (content, imageDataUrl = null) => {
   const row = document.createElement("div");
   row.className = "row user";
-
   if (imageDataUrl && isBoundedSafeImageSrc(imageDataUrl)) {
     const img = document.createElement("img");
     img.className = "msg-image";
@@ -622,7 +699,6 @@ const appendUserRow = (content, imageDataUrl = null) => {
     img.alt = "Attached image";
     row.appendChild(img);
   }
-
   const textDiv = document.createElement("div");
   textDiv.className = "msg-text";
   textDiv.textContent = content;
@@ -631,43 +707,26 @@ const appendUserRow = (content, imageDataUrl = null) => {
   messagesEl.scrollTop = messagesEl.scrollHeight;
 };
 
-const createAssistantRow = (
-  initialText = "",
-  { withSkeleton = false, initialLabel = "Thinking", location = null } = {}
-) => {
+const createAssistantRow = (initialText = "", { withSkeleton = false, initialLabel = "Thinking", location = null } = {}) => {
   const row = document.createElement("div");
   row.className = "row assistant";
-
-  let thinkingWrap = null;
-  let labelTextEl = null;
-  let stack = null;
-
+  let thinkingWrap = null, labelTextEl = null, stack = null;
   if (withSkeleton) {
     thinkingWrap = document.createElement("div");
     thinkingWrap.className = "thinking-wrap";
-
     const label = document.createElement("div");
     label.className = "thinking-label";
     labelTextEl = document.createElement("span");
     labelTextEl.textContent = initialLabel;
     const dotsEl = document.createElement("span");
     dotsEl.className = "thinking-dots";
-    dotsEl.setAttribute("aria-hidden", "true");
     label.append(labelTextEl, dotsEl);
-
     stack = document.createElement("div");
     stack.className = "skeleton-stack";
-    stack.innerHTML = `
-      <div class="skeleton-line w-92"></div>
-      <div class="skeleton-line w-78"></div>
-      <div class="skeleton-line w-54"></div>
-    `;
-
-    thinkingWrap.appendChild(label);
-    thinkingWrap.appendChild(stack);
+    stack.innerHTML = `<div class="skeleton-line w-92"></div><div class="skeleton-line w-78"></div><div class="skeleton-line w-54"></div>`;
+    thinkingWrap.append(label, stack);
     row.appendChild(thinkingWrap);
   }
-
   const textDiv = document.createElement("div");
   textDiv.className = "msg-text";
   if (initialText) renderMarkdownInto(textDiv, initialText);
@@ -680,26 +739,17 @@ const createAssistantRow = (
     if (!card) return;
     mapEl = card;
     const copyBtn = row.querySelector(".copy-mini");
-    if (copyBtn) {
-      row.insertBefore(card, copyBtn);
-    } else {
-      row.appendChild(card);
-    }
+    if (copyBtn) row.insertBefore(card, copyBtn);
+    else row.appendChild(card);
     messagesEl.scrollTop = messagesEl.scrollHeight;
   };
-
-  if (location) {
-    attachLocation(location);
-  }
-
+  if (location) attachLocation(location);
   messagesEl.appendChild(row);
   messagesEl.scrollTop = messagesEl.scrollHeight;
 
   return {
     row,
-    setThinkingLabel(text) {
-      if (labelTextEl) labelTextEl.textContent = text;
-    },
+    setThinkingLabel(text) { if (labelTextEl) labelTextEl.textContent = text; },
     setPartial(text) {
       if (stack) stack.classList.add("compact");
       renderMarkdownInto(textDiv, text);
@@ -708,12 +758,8 @@ const createAssistantRow = (
     finish(finalText, finalLocation = null) {
       if (thinkingWrap) thinkingWrap.classList.add("done");
       renderMarkdownInto(textDiv, finalText);
-      if (finalLocation) {
-        attachLocation(finalLocation);
-      }
-      if (!row.querySelector(".copy-mini")) {
-        row.appendChild(buildCopyButton(finalText));
-      }
+      if (finalLocation) attachLocation(finalLocation);
+      if (!row.querySelector(".copy-mini")) row.appendChild(buildCopyButton(finalText));
       messagesEl.scrollTop = messagesEl.scrollHeight;
     },
   };
@@ -729,13 +775,9 @@ const renderMessages = () => {
   destroyActiveMaps();
   messagesEl.replaceChildren();
   for (const item of state.history) {
-    if (item.role === "user") {
-      appendUserRow(item.content, item.imageDataUrl || null);
-    } else {
-      const assistantRow = createAssistantRow(item.content, {
-        withSkeleton: false,
-        location: item.location || null,
-      });
+    if (item.role === "user") appendUserRow(item.content, item.imageDataUrl || null);
+    else {
+      const assistantRow = createAssistantRow(item.content, { withSkeleton: false, location: item.location || null });
       assistantRow.row.appendChild(buildCopyButton(item.content));
     }
   }
@@ -753,28 +795,22 @@ const launchChatWithPrompt = (initialPrompt = "") => {
   }
 };
 
-// Intro tabs, starters, hero prompt, and view toggles
 document.querySelectorAll("[data-open-chat]").forEach((btn) => {
   btn.addEventListener("click", () => launchChatWithPrompt(""));
 });
-
 document.querySelectorAll("[data-starter-prompt]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    launchChatWithPrompt(btn.getAttribute("data-starter-prompt") || "");
-  });
+  btn.addEventListener("click", () => launchChatWithPrompt(btn.getAttribute("data-starter-prompt") || ""));
 });
-
 introPromptForm?.addEventListener("submit", (e) => {
   e.preventDefault();
   launchChatWithPrompt(introPromptInput?.value || "");
 });
-
-document.querySelectorAll(".intro-tab").forEach((tab) => {
+document.querySelectorAll(".tab-btn").forEach((tab) => {
   tab.addEventListener("click", () => {
     const key = tab.getAttribute("data-tab") || "rss";
     const info = SHOWCASE_TABS[key];
     if (!info) return;
-    document.querySelectorAll(".intro-tab").forEach((t) => {
+    document.querySelectorAll(".tab-btn").forEach((t) => {
       const active = t === tab;
       t.classList.toggle("is-active", active);
       t.setAttribute("aria-selected", String(active));
@@ -785,10 +821,7 @@ document.querySelectorAll(".intro-tab").forEach((tab) => {
   });
 });
 
-backToIntroBtn?.addEventListener("click", () => {
-  setMenuOpen(false);
-  showView("intro");
-});
+backToIntroBtn?.addEventListener("click", () => { setMenuOpen(false); showView("intro"); });
 
 if (menuToggle && menuPopover) {
   setMenuOpen(!menuPopover.hidden);
@@ -799,39 +832,23 @@ if (menuToggle && menuPopover) {
     setMenuOpen(!isOpen);
   });
 }
-
 document.addEventListener("click", (e) => {
-  const target = e.target;
-  if (!(target instanceof Node)) return;
-  if (menuWrap?.contains(target) || menuPopover?.contains(target)) return;
+  if (!(e.target instanceof Node)) return;
+  if (menuWrap?.contains(e.target) || menuPopover?.contains(e.target)) return;
   setMenuOpen(false);
 });
-
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") setMenuOpen(false);
-});
-
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenuOpen(false); });
 window.addEventListener("beforeunload", () => {
   if (state.activeAbort) state.activeAbort.abort();
   stopSpeechRecognition();
   destroyActiveMaps();
   if (revealObserver) revealObserver.disconnect();
+  if (webglStopFn) webglStopFn();
 });
 
-try {
-  setTheme(localStorage.getItem(THEME_STORAGE_KEY) === "dark");
-} catch (_) {
-  setTheme(false);
-}
-
-themeBtn?.addEventListener("click", () => {
-  setTheme(!htmlEl.classList.contains("dark-mode"));
-  setMenuOpen(false);
-});
-
-introThemeBtn?.addEventListener("click", () => {
-  setTheme(!htmlEl.classList.contains("dark-mode"));
-});
+try { setTheme(localStorage.getItem(THEME_STORAGE_KEY) === "dark"); } catch (_) { setTheme(false); }
+themeBtn?.addEventListener("click", () => { setTheme(!htmlEl.classList.contains("dark-mode")); setMenuOpen(false); });
+introThemeBtn?.addEventListener("click", () => { setTheme(!htmlEl.classList.contains("dark-mode")); });
 
 clearHistoryBtn.addEventListener("click", () => {
   if (state.activeAbort) state.activeAbort.abort();
@@ -868,127 +885,81 @@ newChatBtn.addEventListener("click", () => {
 
 shareBtn.addEventListener("click", async () => {
   if (!state.history.length) return;
-  const transcript = state.history
-    .map((m) => `${m.role === "user" ? "You" : "LLUMEN AI"}: ${m.content}`)
-    .join("\n\n");
-
+  const transcript = state.history.map((m) => `${m.role === "user" ? "You" : "LLUMEN AI"}: ${m.content}`).join("\n\n");
   if (navigator.share) {
-    try {
-      await navigator.share({ title: "LLUMEN AI Conversation", text: transcript });
-      statusEl.textContent = "Conversation shared.";
-      return;
-    } catch (err) {
-      if (err && err.name === "AbortError") {
-        statusEl.textContent = "Share cancelled.";
-        return;
-      }
-    }
+    try { await navigator.share({ title: "LLUMEN AI Conversation", text: transcript }); return; }
+    catch (err) { if (err?.name === "AbortError") return; }
   }
   const copied = await copyTextFallback(transcript);
-  statusEl.textContent = copied ? "Conversation copied to clipboard." : "Unable to share or copy in this browser.";
+  statusEl.textContent = copied ? "Conversation copied to clipboard." : "Unable to share or copy.";
 });
 
 fileInputEl.addEventListener("change", async () => {
   const file = fileInputEl.files?.[0];
   if (!file) return;
-
-  if (file.size > MAX_UPLOAD_BYTES) {
-    statusEl.textContent = "File too large (10 MB max).";
-    fileInputEl.value = "";
-    return;
-  }
-
+  if (file.size > MAX_UPLOAD_BYTES) { statusEl.textContent = "File too large (10 MB max)."; fileInputEl.value = ""; return; }
   const fd = new FormData();
   fd.append("file", file);
   statusEl.textContent = "Uploading...";
-
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), ATTACH_TIMEOUT_MS);
-
   try {
-    const res = await fetch(`${BACKEND_URL}/api/attach`, {
-      method: "POST",
-      body: fd,
-      signal: controller.signal,
-    });
-
+    const res = await fetch(`${BACKEND_URL}/api/attach`, { method: "POST", body: fd, signal: controller.signal });
     const rawText = await res.text();
     let data = {};
-    if (rawText) {
-      try { data = JSON.parse(rawText); } catch (_) { data = {}; }
-    }
-
+    if (rawText) { try { data = JSON.parse(rawText); } catch (_) {} }
     if (!res.ok) throw new Error(data.detail || `Upload failed (${res.status})`);
-
     const kind = String(data.kind || "").toLowerCase();
     const isPdf = kind === "pdf" || file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
     const isImage = kind === "image" || Boolean(data.image_data_url) || file.type.startsWith("image/");
-
     if (isPdf) {
-      const rawDoc = data.document_context || data.text || data.context || data.extracted_text || data.content || state.documentContext;
-      state.documentContext = String(rawDoc || "").slice(0, MAX_DOCUMENT_CONTEXT_CHARS);
+      state.documentContext = String(data.document_context || data.text || data.context || state.documentContext).slice(0, MAX_DOCUMENT_CONTEXT_CHARS);
       state.pdfAttached = true;
       state.pdfName = String(data.filename || data.name || file.name).slice(0, 140);
     }
-
     if (isImage && data.image_data_url && isBoundedSafeImageSrc(data.image_data_url)) {
       state.pendingImageDataUrl = data.image_data_url;
       state.pendingImageName = String(data.filename || data.name || file.name).slice(0, 140);
-    } else if (isImage && data.image_data_url) {
-      throw new Error("Image attachment exceeded size or format limits.");
     }
-
     renderAttachments();
     statusEl.textContent = data.status || "Attached.";
   } catch (err) {
-    statusEl.textContent =
-      err?.name === "AbortError" ? "Upload timed out. Try again." : (err?.message || "Upload error.");
+    statusEl.textContent = err?.name === "AbortError" ? "Upload timed out." : (err?.message || "Upload error.");
   } finally {
     clearTimeout(timeoutId);
     fileInputEl.value = "";
   }
 });
 
-sendBtn.addEventListener("click", () => {
-  if (state.isGenerating && state.activeAbort) {
-    state.activeAbort.abort();
-  }
-});
+sendBtn.addEventListener("click", () => { if (state.isGenerating && state.activeAbort) state.activeAbort.abort(); });
 
 formEl.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (state.isGenerating) return;
   const text = promptEl.value.trim().slice(0, MAX_MESSAGE_CHARS);
   if (!text && !state.pendingImageDataUrl) return;
-
   stopSpeechRecognition();
-
   const userPrompt = text || "Describe and analyze this image.";
-  const imageToSend = state.pendingImageDataUrl && isBoundedSafeImageSrc(state.pendingImageDataUrl)
-    ? state.pendingImageDataUrl
-    : null;
+  const imageToSend = state.pendingImageDataUrl && isBoundedSafeImageSrc(state.pendingImageDataUrl) ? state.pendingImageDataUrl : null;
   state.pendingImageDataUrl = null;
   state.pendingImageName = "";
   renderAttachments();
   promptEl.value = "";
   autoResizeTextarea();
-
   const requestChatId = state.activeChatId;
   state.activeRequestChatId = requestChatId;
-
   const priorHistory = buildBoundedPayloadHistory(state.history);
   state.history.push({ role: "user", content: userPrompt, imageDataUrl: imageToSend });
   syncShareVisibility();
   syncCurrentChatToSession();
   appendUserRow(userPrompt, imageToSend);
-
   const pending = createAssistantRow("", { withSkeleton: true, initialLabel: "Thinking" });
   state.activePendingRow = pending;
   state.isGenerating = true;
   syncSendButtonState();
   statusEl.textContent = "";
-
   const controller = new AbortController();
+  let fullReply = "", responseLocation = null, streamSawDone = false;
   const coldStartHintId = setTimeout(() => {
     if (state.isGenerating && state.activeRequestChatId === requestChatId && !fullReply) {
       setStreamActivity("Waking up Render backend", requestChatId);
@@ -996,11 +967,6 @@ formEl.addEventListener("submit", async (e) => {
   }, COLD_START_HINT_MS);
   const timeoutId = setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
   state.activeAbort = controller;
-
-  let fullReply = "";
-  let responseLocation = null;
-  let streamSawDone = false;
-
   try {
     const res = await fetch(`${BACKEND_URL}/api/chat`, {
       method: "POST",
@@ -1013,13 +979,11 @@ formEl.addEventListener("submit", async (e) => {
         image_data_url: imageToSend,
       }),
     });
-
     const contentType = res.headers.get("content-type") || "";
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
       throw new Error(errData.detail || "Request failed");
     }
-
     if (res.body && (contentType.includes("text/event-stream") || contentType.includes("application/x-ndjson"))) {
       setStreamActivity("Streaming response", requestChatId);
       const reader = res.body.getReader();
@@ -1034,10 +998,7 @@ formEl.addEventListener("submit", async (e) => {
         for (const line of lines) {
           const clean = line.replace(/^data:\s*/, "").trim();
           if (!clean) continue;
-          if (clean === "[DONE]") {
-            streamSawDone = true;
-            continue;
-          }
+          if (clean === "[DONE]") { streamSawDone = true; continue; }
           try {
             const parsed = JSON.parse(clean);
             if (parsed.error) throw new Error(parsed.error);
@@ -1069,15 +1030,10 @@ formEl.addEventListener("submit", async (e) => {
         await sleep(22);
       }
     }
-
     if (state.activeRequestChatId === requestChatId) {
       const finalDisplay = controller.signal.aborted && !fullReply ? "Generation stopped." : fullReply;
       pending.finish(finalDisplay, responseLocation);
-      state.history.push({
-        role: "assistant",
-        content: finalDisplay,
-        ...(responseLocation ? { location: responseLocation } : {}),
-      });
+      state.history.push({ role: "assistant", content: finalDisplay, ...(responseLocation ? { location: responseLocation } : {}) });
       syncCurrentChatToSession();
       statusEl.textContent = (state.pdfAttached || state.documentContext) ? "PDF context active." : "";
     }
@@ -1087,11 +1043,7 @@ formEl.addEventListener("submit", async (e) => {
         ? (fullReply ? `${fullReply}\n\n*(Stopped)*` : "Request timed out or was stopped.")
         : (err?.message || "Unable to reach the model right now.");
       pending.finish(msg, responseLocation);
-      state.history.push({
-        role: "assistant",
-        content: msg,
-        ...(responseLocation ? { location: responseLocation } : {}),
-      });
+      state.history.push({ role: "assistant", content: msg, ...(responseLocation ? { location: responseLocation } : {}) });
       syncCurrentChatToSession();
       statusEl.textContent = "";
     }
@@ -1110,65 +1062,24 @@ formEl.addEventListener("submit", async (e) => {
 });
 
 promptEl.addEventListener("input", autoResizeTextarea);
-
-promptEl.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) {
-    e.preventDefault();
-    formEl.requestSubmit();
-  }
-});
+promptEl.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); formEl.requestSubmit(); } });
 
 if (micBtn) {
-  micBtn.disabled = false;
-  micBtn.style.pointerEvents = "auto";
   micBtn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
-
-    if (!window.isSecureContext) {
-      statusEl.textContent = "Voice input requires HTTPS.";
-      return;
-    }
-    if (!SR) {
-      statusEl.textContent = "Voice-to-text is not supported in this browser.";
-      return;
-    }
-    if (listening && rec) {
-      stopSpeechRecognition();
-      return;
-    }
+    if (!window.isSecureContext) { statusEl.textContent = "Voice input requires HTTPS."; return; }
+    if (!SR) { statusEl.textContent = "Voice-to-text is not supported in this browser."; return; }
+    if (listening && rec) { stopSpeechRecognition(); return; }
     rec = new SR();
     rec.lang = navigator.language || "en-US";
     rec.interimResults = true;
     const baseText = promptEl.value.trim();
-
-    rec.onstart = () => {
-      listening = true;
-      micBtn.classList.add("listening");
-      micBtn.setAttribute("aria-pressed", "true");
-      statusEl.textContent = "Listening...";
-    };
-    rec.onresult = (ev) => {
-      let out = "";
-      for (let i = 0; i < ev.results.length; i++) out += ev.results[i][0].transcript;
-      promptEl.value = baseText ? `${baseText} ${out.trim()}` : out.trim();
-      autoResizeTextarea();
-    };
-    rec.onerror = (ev) => {
-      const code = ev?.error || "error";
-      if (code === "not-allowed") statusEl.textContent = "Microphone permission denied.";
-      else if (code === "no-speech") statusEl.textContent = "No speech detected.";
-      else if (code !== "aborted") statusEl.textContent = `Voice input error (${code}).`;
-    };
-    rec.onend = () => {
-      const wasListeningStatus = statusEl.textContent === "Listening...";
-      stopSpeechRecognition();
-      if (wasListeningStatus) statusEl.textContent = "";
-    };
-    try { rec.start(); } catch (_) {
-      stopSpeechRecognition();
-      statusEl.textContent = "Could not start microphone.";
-    }
+    rec.onstart = () => { listening = true; micBtn.classList.add("listening"); micBtn.setAttribute("aria-pressed", "true"); statusEl.textContent = "Listening..."; };
+    rec.onresult = (ev) => { let out = ""; for (let i = 0; i < ev.results.length; i++) out += ev.results[i][0].transcript; promptEl.value = baseText ? `${baseText} ${out.trim()}` : out.trim(); autoResizeTextarea(); };
+    rec.onerror = () => { statusEl.textContent = "Voice input error."; };
+    rec.onend = () => { const was = statusEl.textContent === "Listening..."; stopSpeechRecognition(); if (was) statusEl.textContent = ""; };
+    try { rec.start(); } catch (_) { stopSpeechRecognition(); statusEl.textContent = "Could not start microphone."; }
   });
 }
 
