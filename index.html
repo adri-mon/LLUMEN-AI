@@ -42,7 +42,7 @@
       </div>
     </header>
 
-    <!-- Act 1: WebGL Hero (12-col aligned) -->
+    <!-- Act 1: WebGL Hero -->
     <div class="intro-hero">
       <canvas id="hero-webgl" class="hero-webgl" aria-hidden="true"></canvas>
       <div class="container grid-12 hero-content" data-scroll-shift="0.12">
@@ -78,7 +78,7 @@
       </div>
     </div>
 
-    <!-- Act 2: Pill Tabs + Open Showcase (No heavy boxes) -->
+    <!-- Act 2: Pill Tabs + Open Showcase -->
     <div class="intro-section">
       <div class="container grid-12">
         <div class="col-span-4">
@@ -116,7 +116,7 @@
       </div>
     </div>
 
-    <!-- Act 3: 3-Step Split + Minimal Chat Preview -->
+    <!-- Act 3: 3-Step Split + Non-Interactive Leaflet Preview -->
     <div class="intro-section hairline-top">
       <div class="container grid-12">
         <div class="col-span-5 steps-col">
@@ -161,17 +161,25 @@
                 <strong>Sister Nivedita University, New Town</strong>
                 <span class="mono-meta">22.5816, 88.4589</span>
               </div>
-              <div class="mock-map-grid" aria-hidden="true">
-                <div class="mock-pin"></div>
+              <div
+                id="intro-snu-map"
+                class="mock-map-leaflet"
+                aria-label="Map of Sister Nivedita University, New Town, Kolkata"
+              ></div>
+              <div class="mock-map-foot">
+                <a
+                  href="https://www.openstreetmap.org/?mlat=22.5816&amp;mlon=88.4589#map=15/22.5816/88.4589"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >Open in OpenStreetMap ↗</a>
               </div>
-              <div class="mock-map-foot">Open in OpenStreetMap ↗</div>
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Act 4: Quiet 3-Column Principles (Borderless, hairline-only) -->
+    <!-- Act 4: Quiet 3-Column Principles -->
     <div class="intro-section hairline-top">
       <div class="container grid-12">
         <div class="col-span-4 principle reveal-item" data-reveal>
@@ -320,7 +328,7 @@
         <button id="send-btn" class="send-btn" type="submit" aria-label="Send" title="Send">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M21.4 3.2a1.2 1.2 0 0 1 1.4 1.4L17.9 20.6a1.2 1.2 0 0 1-2.2.2l-3.6-6.9-6.9-3.6a1.2 1.2 0 0 1 .2-2.2L21.4 3.2Z" fill="currentColor" />
-            <path d="M21.6 3.4 11.4 13.6" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" />
+            <path d="M21.6 3.4 11.4 13.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
           </svg>
         </button>
       </div>
