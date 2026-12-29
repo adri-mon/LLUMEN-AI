@@ -13,6 +13,11 @@ const ATTACH_TIMEOUT_MS = 30000;
 const CHAT_TIMEOUT_MS = 90000;
 const COLD_START_HINT_MS = 4500;
 
+const INTRO_SNU_COORDS = {
+  lat: 22.5816,
+  lon: 88.4589,
+};
+
 const COPY_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
 const CHECK_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
 const SEND_ICON_SVG = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21.4 3.2a1.2 1.2 0 0 1 1.4 1.4L17.9 20.6a1.2 1.2 0 0 1-2.2.2l-3.6-6.9-6.9-3.6a1.2 1.2 0 0 1 .2-2.2L21.4 3.2Z" fill="currentColor" /><path d="M21.6 3.4 11.4 13.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>`;
@@ -94,6 +99,7 @@ const state = {
 };
 
 const activeMaps = new Set();
+let introMap = null;
 let revealObserver = null;
 let scrollTicking = false;
 let webglStopFn = null;
@@ -102,6 +108,38 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
 let listening = false;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const initIntroMap = () => {
+  const el = document.getElementById("intro-snu-map");
+  if (!el || !window.L || introMap) return;
+  try {
+    introMap = window.L.map(el, {
+      center: [INTRO_SNU_COORDS.lat, INTRO_SNU_COORDS.lon],
+      zoom: 15,
+      zoomControl: false,
+      attributionControl: false,
+      dragging: false,
+      scrollWheelZoom: false,
+      doubleClickZoom: false,
+      boxZoom: false,
+      keyboard: false,
+      tap: false,
+    });
+    window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+    }).addTo(introMap);
+    window.L.marker([INTRO_SNU_COORDS.lat, INTRO_SNU_COORDS.lon]).addTo(introMap);
+    setTimeout(() => {
+      try { introMap?.invalidateSize(); } catch (_) {}
+    }, 80);
+  } catch (_) {}
+};
+
+const destroyIntroMap = () => {
+  if (!introMap) return;
+  try { introMap.remove(); } catch (_) {}
+  introMap = null;
+};
 
 // Lightweight monochrome WebGL hero shader (no external library needed)
 const initHeroWebGL = () => {
@@ -269,6 +307,7 @@ const showView = (viewName) => {
   if (chatShellEl) chatShellEl.hidden = !isChat;
   if (isChat) {
     if (webglStopFn) webglStopFn();
+    destroyIntroMap();
     setMenuOpen(false);
     autoResizeTextarea();
     messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -276,6 +315,7 @@ const showView = (viewName) => {
   } else {
     window.scrollTo({ top: 0, behavior: "auto" });
     initHeroWebGL();
+    initIntroMap();
     initScrollReveals();
     updateScrollMotion();
   }
@@ -714,9 +754,7 @@ const appendUserRow = (content, imageDataUrl = null) => {
 const createAssistantRow = (initialText = "", { withSkeleton = false, initialLabel = "Thinking", location = null } = {}) => {
   const row = document.createElement("div");
   row.className = "row assistant";
-  let thinkingWrap = null;
-  let labelTextEl = null;
-  let stack = null;
+  let thinkingWrap = null, labelTextEl = null, stack = null;
 
   if (withSkeleton) {
     thinkingWrap = document.createElement("div");
@@ -850,6 +888,7 @@ window.addEventListener("beforeunload", () => {
   if (state.activeAbort) state.activeAbort.abort();
   stopSpeechRecognition();
   destroyActiveMaps();
+  destroyIntroMap();
   if (revealObserver) revealObserver.disconnect();
   if (webglStopFn) webglStopFn();
 });
