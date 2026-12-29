@@ -7,7 +7,7 @@ const MAX_STORED_CHATS = 20;
 const MAX_HISTORY_TURNS = 24;
 const MAX_MESSAGE_CHARS = 8000;
 const MAX_DOCUMENT_CONTEXT_CHARS = 30000;
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const MAX_IMAGE_DATA_URL_CHARS = 3_500_000;
 const ATTACH_TIMEOUT_MS = 30000;
 const CHAT_TIMEOUT_MS = 90000;
@@ -19,11 +19,44 @@ const SEND_ICON_SVG = `<svg width="18" height="18" viewBox="0 0 24 24" fill="non
 const STOP_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" /></svg>`;
 const PDF_ICON_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
 
+const SHOWCASE_TABS = {
+  rss: {
+    tag: "Live News & RSS",
+    title: "Current headlines without stale memory",
+    copy: "Combines Google News RSS, optional Jina Reader excerpts, and Wikipedia summaries grounded to the current date.",
+  },
+  links: {
+    tag: "Verified Links",
+    title: "Clickable sources with strict sanitization",
+    copy: "Formats reference URLs as safe Markdown links and auto-links bare https:// addresses outside code blocks.",
+  },
+  vision: {
+    tag: "PDF & Vision",
+    title: "Analyze documents and images in context",
+    copy: "Attach PDFs for grounded Q&A or upload images for vision responses with clean chip controls.",
+  },
+  maps: {
+    tag: "Map Previews",
+    title: "Embedded Leaflet cards for place queries",
+    copy: "Uses Nominatim with optional Geoapify fallback to render a compact map and OpenStreetMap link.",
+  },
+  voice: {
+    tag: "Voice Input",
+    title: "Dictate prompts hands-free",
+    copy: "Built-in speech recognition fills the composer directly so you can ask and iterate faster.",
+  },
+};
+
 const htmlEl = document.documentElement;
 const introViewEl = document.getElementById("intro-view");
 const chatShellEl = document.getElementById("chat-shell");
 const introThemeBtn = document.getElementById("intro-theme-toggle");
 const introThemeIcon = document.getElementById("intro-theme-icon");
+const introPromptForm = document.getElementById("intro-prompt-form");
+const introPromptInput = document.getElementById("intro-prompt-input");
+const carouselTagEl = document.getElementById("carousel-tag");
+const carouselTitleEl = document.getElementById("carousel-title");
+const carouselCopyEl = document.getElementById("carousel-copy");
 const backToIntroBtn = document.getElementById("back-to-intro-btn");
 const menuWrap = document.querySelector(".menu-wrap");
 const menuToggle = document.getElementById("menu-toggle");
@@ -71,10 +104,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const initScrollReveals = () => {
   const items = document.querySelectorAll("[data-reveal]");
   if (!items.length) return;
-
-  if (revealObserver) {
-    revealObserver.disconnect();
-  }
+  if (revealObserver) revealObserver.disconnect();
 
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   if (reduced || !("IntersectionObserver" in window)) {
@@ -82,7 +112,6 @@ const initScrollReveals = () => {
     return;
   }
 
-  // Reveal strictly one by one as each element crosses the viewport threshold
   revealObserver = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
@@ -92,10 +121,7 @@ const initScrollReveals = () => {
         }
       });
     },
-    {
-      threshold: 0.25,
-      rootMargin: "0px 0px -8% 0px",
-    }
+    { threshold: 0.22, rootMargin: "0px 0px -6% 0px" }
   );
 
   items.forEach((el) => {
@@ -717,9 +743,46 @@ const renderMessages = () => {
   syncShareVisibility();
 };
 
-// Intro <-> Chat view wiring
+const launchChatWithPrompt = (initialPrompt = "") => {
+  showView("chat");
+  const clean = String(initialPrompt || "").trim().slice(0, MAX_MESSAGE_CHARS);
+  if (clean) {
+    promptEl.value = clean;
+    autoResizeTextarea();
+    formEl.requestSubmit();
+  }
+};
+
+// Intro tabs, starters, hero prompt, and view toggles
 document.querySelectorAll("[data-open-chat]").forEach((btn) => {
-  btn.addEventListener("click", () => showView("chat"));
+  btn.addEventListener("click", () => launchChatWithPrompt(""));
+});
+
+document.querySelectorAll("[data-starter-prompt]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    launchChatWithPrompt(btn.getAttribute("data-starter-prompt") || "");
+  });
+});
+
+introPromptForm?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  launchChatWithPrompt(introPromptInput?.value || "");
+});
+
+document.querySelectorAll(".intro-tab").forEach((tab) => {
+  tab.addEventListener("click", () => {
+    const key = tab.getAttribute("data-tab") || "rss";
+    const info = SHOWCASE_TABS[key];
+    if (!info) return;
+    document.querySelectorAll(".intro-tab").forEach((t) => {
+      const active = t === tab;
+      t.classList.toggle("is-active", active);
+      t.setAttribute("aria-selected", String(active));
+    });
+    if (carouselTagEl) carouselTagEl.textContent = info.tag;
+    if (carouselTitleEl) carouselTitleEl.textContent = info.title;
+    if (carouselCopyEl) carouselCopyEl.textContent = info.copy;
+  });
 });
 
 backToIntroBtn?.addEventListener("click", () => {
@@ -852,35 +915,17 @@ fileInputEl.addEventListener("change", async () => {
     const rawText = await res.text();
     let data = {};
     if (rawText) {
-      try {
-        data = JSON.parse(rawText);
-      } catch (_) {
-        data = {};
-      }
+      try { data = JSON.parse(rawText); } catch (_) { data = {}; }
     }
 
-    if (!res.ok) {
-      throw new Error(data.detail || `Upload failed (${res.status})`);
-    }
+    if (!res.ok) throw new Error(data.detail || `Upload failed (${res.status})`);
 
     const kind = String(data.kind || "").toLowerCase();
-    const isPdf =
-      kind === "pdf" ||
-      file.type === "application/pdf" ||
-      file.name.toLowerCase().endsWith(".pdf");
-    const isImage =
-      kind === "image" ||
-      Boolean(data.image_data_url) ||
-      file.type.startsWith("image/");
+    const isPdf = kind === "pdf" || file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    const isImage = kind === "image" || Boolean(data.image_data_url) || file.type.startsWith("image/");
 
     if (isPdf) {
-      const rawDoc =
-        data.document_context ||
-        data.text ||
-        data.context ||
-        data.extracted_text ||
-        data.content ||
-        state.documentContext;
+      const rawDoc = data.document_context || data.text || data.context || data.extracted_text || data.content || state.documentContext;
       state.documentContext = String(rawDoc || "").slice(0, MAX_DOCUMENT_CONTEXT_CHARS);
       state.pdfAttached = true;
       state.pdfName = String(data.filename || data.name || file.name).slice(0, 140);
@@ -897,9 +942,7 @@ fileInputEl.addEventListener("change", async () => {
     statusEl.textContent = data.status || "Attached.";
   } catch (err) {
     statusEl.textContent =
-      err?.name === "AbortError"
-        ? "Upload timed out. Try again."
-        : (err?.message || "Upload error.");
+      err?.name === "AbortError" ? "Upload timed out. Try again." : (err?.message || "Upload error.");
   } finally {
     clearTimeout(timeoutId);
     fileInputEl.value = "";
@@ -998,20 +1041,14 @@ formEl.addEventListener("submit", async (e) => {
           try {
             const parsed = JSON.parse(clean);
             if (parsed.error) throw new Error(parsed.error);
-            if (parsed.location) {
-              responseLocation = sanitizeLocation(parsed.location);
-            }
+            if (parsed.location) responseLocation = sanitizeLocation(parsed.location);
             const delta = parsed.delta ?? parsed.reply ?? parsed.content ?? "";
             if (delta) {
               fullReply += delta;
-              if (state.activeRequestChatId === requestChatId) {
-                pending.setPartial(fullReply);
-              }
+              if (state.activeRequestChatId === requestChatId) pending.setPartial(fullReply);
             }
           } catch (parseErr) {
-            if (parseErr?.message && !parseErr.message.includes("JSON")) {
-              throw parseErr;
-            }
+            if (parseErr?.message && !parseErr.message.includes("JSON")) throw parseErr;
           }
         }
       }
@@ -1119,29 +1156,22 @@ if (micBtn) {
     };
     rec.onerror = (ev) => {
       const code = ev?.error || "error";
-      if (code === "not-allowed") {
-        statusEl.textContent = "Microphone permission denied.";
-      } else if (code === "no-speech") {
-        statusEl.textContent = "No speech detected.";
-      } else if (code !== "aborted") {
-        statusEl.textContent = `Voice input error (${code}).`;
-      }
+      if (code === "not-allowed") statusEl.textContent = "Microphone permission denied.";
+      else if (code === "no-speech") statusEl.textContent = "No speech detected.";
+      else if (code !== "aborted") statusEl.textContent = `Voice input error (${code}).`;
     };
     rec.onend = () => {
       const wasListeningStatus = statusEl.textContent === "Listening...";
       stopSpeechRecognition();
       if (wasListeningStatus) statusEl.textContent = "";
     };
-    try {
-      rec.start();
-    } catch (_) {
+    try { rec.start(); } catch (_) {
       stopSpeechRecognition();
       statusEl.textContent = "Could not start microphone.";
     }
   });
 }
 
-// Initial boot: resume chat if this tab already has messages, otherwise show the scrollable intro
 state.chats = loadSessionChats();
 if (state.chats.length > 0) {
   state.activeChatId = state.chats[0].id;
