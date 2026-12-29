@@ -10,8 +10,8 @@
       script-src 'self' https://cdn.jsdelivr.net https://unpkg.com;
       style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com;
       font-src 'self' https://fonts.gstatic.com;
-      img-src 'self' data: blob: https://*.tile.openstreetmap.org https://unpkg.com;
-      connect-src 'self' https://llumen-ai.onrender.com https://*.tile.openstreetmap.org;
+      img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://unpkg.com;
+      connect-src 'self' https://llumen-ai.onrender.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org;
       object-src 'none';
       base-uri 'self';
       form-action 'self';
@@ -28,32 +28,19 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <!-- Scrollable Intro -->
   <section id="intro-view" class="intro-view" aria-label="LLUMEN AI Introduction">
     <header class="intro-nav">
       <div class="container nav-inner">
         <div class="brand-mini">LLUMEN AI</div>
         <div class="nav-actions">
-          <button
-            id="intro-theme-toggle"
-            class="icon-btn lg-toggle-btn"
-            type="button"
-            role="switch"
-            aria-label="Toggle dark and light mode"
-            title="Toggle dark and light mode"
-          >
-            <span class="lg-switch-track" aria-hidden="true">
-              <span class="lg-switch-thumb">
-                <span id="intro-theme-icon">🌙</span>
-              </span>
-            </span>
+          <button id="intro-theme-toggle" class="icon-btn" type="button" aria-label="Toggle theme" title="Toggle theme">
+            <span id="intro-theme-icon" aria-hidden="true">🌙</span>
           </button>
           <button class="nav-link-btn" type="button" data-open-chat>Open Chat</button>
         </div>
       </div>
     </header>
 
-    <!-- Act 1: WebGL Hero -->
     <div class="intro-hero">
       <canvas id="hero-webgl" class="hero-webgl" aria-hidden="true"></canvas>
       <div class="container grid-12 hero-content" data-scroll-shift="0.12">
@@ -75,47 +62,28 @@
           </form>
 
           <div class="starter-row reveal-item" data-reveal>
-            <button type="button" class="text-chip" data-starter-prompt="Latest exam &amp; education updates in India">
-              Latest updates
-            </button>
-            <button type="button" class="text-chip" data-starter-prompt="Where is Sister Nivedita University located?">
-              Map lookup
-            </button>
-            <button type="button" class="text-chip" data-starter-prompt="Summarize key concepts from an attached PDF">
-              PDF &amp; Vision
-            </button>
+            <button type="button" class="text-chip" data-starter-prompt="Latest exam &amp; education updates in India">Latest updates</button>
+            <button type="button" class="text-chip" data-starter-prompt="Where is Sister Nivedita University located?">Map lookup</button>
+            <button type="button" class="text-chip" data-starter-prompt="Summarize key concepts from an attached PDF">PDF &amp; Vision</button>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Act 2: Pill Tabs + Open Showcase -->
     <div class="intro-section">
       <div class="container grid-12">
         <div class="col-span-4">
           <p class="eyebrow reveal-item" data-reveal>Capabilities</p>
           <h2 class="heading-lg reveal-item" data-reveal>Built for real answers, not filler.</h2>
         </div>
-
         <div class="col-span-8">
           <div class="tab-bar reveal-item" data-reveal role="tablist" aria-label="LLUMEN AI capabilities">
-            <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="rss">
-              Live News &amp; RSS
-            </button>
-            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="links">
-              Verified Links
-            </button>
-            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="vision">
-              PDF &amp; Vision
-            </button>
-            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="maps">
-              Map Previews
-            </button>
-            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="voice">
-              Voice Input
-            </button>
+            <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="rss">Live News &amp; RSS</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="links">Verified Links</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="vision">PDF &amp; Vision</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="maps">Map Previews</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="voice">Voice Input</button>
           </div>
-
           <div class="showcase-panel reveal-item" data-reveal data-scroll-shift="-0.04">
             <span id="carousel-tag" class="mono-meta">01 / Live News &amp; RSS</span>
             <h3 id="carousel-title" class="heading-md">Current headlines without stale memory</h3>
@@ -127,43 +95,30 @@
       </div>
     </div>
 
-    <!-- Act 3: 3-Step Split + Non-Interactive Leaflet Preview -->
     <div class="intro-section hairline-top">
       <div class="container grid-12">
         <div class="col-span-5 steps-col">
           <p class="eyebrow reveal-item" data-reveal>Workflow</p>
           <h2 class="heading-lg reveal-item" data-reveal>Three steps from prompt to proof.</h2>
-
           <ol class="step-list">
             <li class="step-item reveal-item" data-reveal>
               <span class="step-index mono-meta">01</span>
-              <div>
-                <h3>Ask, speak, or attach</h3>
-                <p>Type a prompt, use voice input, or attach a PDF or image.</p>
-              </div>
+              <div><h3>Ask, speak, or attach</h3><p>Type a prompt, use voice input, or attach a PDF or image.</p></div>
             </li>
             <li class="step-item reveal-item" data-reveal>
               <span class="step-index mono-meta">02</span>
-              <div>
-                <h3>Ground with live web &amp; geocoding</h3>
-                <p>Combines RSS and Wikipedia results with Nominatim or Geoapify coordinates.</p>
-              </div>
+              <div><h3>Ground with live web &amp; geocoding</h3><p>Combines RSS and Wikipedia results with Nominatim or Geoapify coordinates.</p></div>
             </li>
             <li class="step-item reveal-item" data-reveal>
               <span class="step-index mono-meta">03</span>
-              <div>
-                <h3>Read with links &amp; map cards</h3>
-                <p>Sanitized Markdown links and embedded Leaflet previews stay right in the thread.</p>
-              </div>
+              <div><h3>Read with links &amp; map cards</h3><p>Sanitized Markdown links and embedded Leaflet previews stay right in the thread.</p></div>
             </li>
           </ol>
         </div>
 
         <div class="col-span-6 col-start-7 preview-col" data-scroll-shift="0.06">
           <div class="mock-chat">
-            <div class="mock-user reveal-item" data-reveal>
-              Where is Sister Nivedita University located?
-            </div>
+            <div class="mock-user reveal-item" data-reveal>Where is Sister Nivedita University located?</div>
             <div class="mock-assistant reveal-item" data-reveal>
               Located in Action Area I, New Town, Kolkata, West Bengal — with a verified map preview below.
             </div>
@@ -172,17 +127,13 @@
                 <strong>Sister Nivedita University, New Town</strong>
                 <span class="mono-meta">22.5816, 88.4589</span>
               </div>
-              <div
-                id="intro-snu-map"
-                class="mock-map-leaflet"
-                aria-label="Map of Sister Nivedita University, New Town, Kolkata"
-              ></div>
+              <div id="intro-snu-map" class="mock-map-leaflet" aria-label="Map of Sister Nivedita University, New Town, Kolkata"></div>
+              <div id="intro-snu-fallback" class="map-fallback" hidden>
+                <span>22.5816, 88.4589 · Tiles unavailable</span>
+                <a href="https://www.openstreetmap.org/?mlat=22.5816&amp;mlon=88.4589#map=15/22.5816/88.4589" target="_blank" rel="noopener noreferrer">Open in OpenStreetMap ↗</a>
+              </div>
               <div class="mock-map-foot">
-                <a
-                  href="https://www.openstreetmap.org/?mlat=22.5816&amp;mlon=88.4589#map=15/22.5816/88.4589"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >Open in OpenStreetMap ↗</a>
+                <a href="https://www.openstreetmap.org/?mlat=22.5816&amp;mlon=88.4589#map=15/22.5816/88.4589" target="_blank" rel="noopener noreferrer">Open in OpenStreetMap ↗</a>
               </div>
             </div>
           </div>
@@ -190,28 +141,23 @@
       </div>
     </div>
 
-    <!-- Act 4: Quiet 3-Column Principles -->
     <div class="intro-section hairline-top">
       <div class="container grid-12">
         <div class="col-span-4 principle reveal-item" data-reveal>
-          <span class="mono-meta">01 · Resilience</span>
-          <h3>Keyless Grounding</h3>
+          <span class="mono-meta">01 · Resilience</span><h3>Keyless Grounding</h3>
           <p>RSS, Jina Reader, Wikipedia, and Nominatim work without paid lock-in.</p>
         </div>
         <div class="col-span-4 principle reveal-item" data-reveal>
-          <span class="mono-meta">02 · Security</span>
-          <h3>CSP &amp; SRI Hardened</h3>
+          <span class="mono-meta">02 · Security</span><h3>CSP &amp; SRI Hardened</h3>
           <p>DOMPurify link sanitization, strict CSP headers, and SRI-pinned scripts.</p>
         </div>
         <div class="col-span-4 principle reveal-item" data-reveal>
-          <span class="mono-meta">03 · Privacy</span>
-          <h3>Session-Scoped</h3>
+          <span class="mono-meta">03 · Privacy</span><h3>Session-Scoped</h3>
           <p>Tab chat history stays in sessionStorage and clears cleanly on exit.</p>
         </div>
       </div>
     </div>
 
-    <!-- Act 5: Thin Marquee + Launch Gate -->
     <div class="intro-marquee reveal-item" data-reveal aria-hidden="true">
       <div class="intro-marquee-track mono-meta">
         <span>FastAPI · Render · OpenRouter · Google News RSS · Jina Reader · Wikipedia · Nominatim · Geoapify · Leaflet · FuzzyKernel ·</span>
@@ -232,114 +178,52 @@
     </div>
   </section>
 
-  <!-- Main Chat Workspace -->
   <div id="chat-shell" class="shell" hidden>
     <header class="top-strip">
-      <div class="brand">
-        <h1>LLUMEN AI</h1>
-        <p>Built by FuzzyKernel</p>
-      </div>
+      <div class="brand"><h1>LLUMEN AI</h1><p>Built by FuzzyKernel</p></div>
     </header>
 
     <div class="action-bar">
       <div class="menu-wrap">
-        <button
-          id="menu-toggle"
-          type="button"
-          aria-label="Open menu"
-          aria-expanded="false"
-          aria-controls="menu-popover"
-          title="Menu"
-        >
+        <button id="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="menu-popover" title="Menu">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-            <line x1="3" y1="6" x2="21" y2="6" />
-            <line x1="3" y1="12" x2="21" y2="12" />
-            <line x1="3" y1="18" x2="21" y2="18" />
+            <line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" />
           </svg>
         </button>
-
         <div id="menu-popover" class="menu-popover" hidden>
-          <button id="back-to-intro-btn" class="menu-item" type="button">
-            <span>View intro</span>
-            <span aria-hidden="true">↺</span>
-          </button>
-          <button id="new-chat-btn" class="menu-item" type="button">
-            <span>Start a new chat</span>
-            <span aria-hidden="true">+</span>
-          </button>
-          <button id="theme-toggle" class="menu-item lg-menu-toggle" type="button" role="switch">
-            <span id="theme-label">Dark mode</span>
-            <span class="lg-switch-track lg-switch-sm" aria-hidden="true">
-              <span class="lg-switch-thumb">
-                <span id="theme-icon">🌙</span>
-              </span>
-            </span>
-          </button>
-          <button id="clear-history-btn" class="menu-item" type="button">
-            <span>Clear chat history</span>
-            <span aria-hidden="true">×</span>
-          </button>
+          <button id="back-to-intro-btn" class="menu-item" type="button"><span>View intro</span><span aria-hidden="true">↺</span></button>
+          <button id="new-chat-btn" class="menu-item" type="button"><span>Start a new chat</span><span aria-hidden="true">+</span></button>
+          <button id="export-md-btn" class="menu-item" type="button"><span>Export Markdown</span><span aria-hidden="true">↓</span></button>
+          <button id="copy-json-btn" class="menu-item" type="button"><span>Copy JSON</span><span aria-hidden="true">{}</span></button>
+          <button id="theme-toggle" class="menu-item" type="button"><span id="theme-label">Dark mode</span><span id="theme-icon" aria-hidden="true">🌙</span></button>
+          <button id="clear-history-btn" class="menu-item" type="button"><span>Clear chat history</span><span aria-hidden="true">×</span></button>
           <div class="menu-divider"></div>
           <div class="menu-section-label">Chats in this tab</div>
           <div id="history-list" class="history-list"></div>
         </div>
       </div>
 
-      <button
-        id="share-btn"
-        class="action-btn"
-        type="button"
-        aria-label="Share conversation"
-        title="Share"
-        hidden
-      >
+      <button id="share-btn" class="action-btn" type="button" aria-label="Share conversation" title="Share" hidden>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 16V4" />
-          <polyline points="7 9 12 4 17 9" />
-          <path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+          <path d="M12 16V4" /><polyline points="7 9 12 4 17 9" /><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
         </svg>
       </button>
     </div>
 
     <main id="messages" class="messages" aria-live="polite" aria-label="Conversation"></main>
-
     <div id="status" class="status" role="status" aria-live="polite"></div>
 
     <form id="chat-form" class="deck">
       <div id="attachment-bar" class="attachment-bar" hidden></div>
-
-      <textarea
-        id="prompt"
-        rows="1"
-        placeholder="Ask LLUMEN AI..."
-        aria-label="Message LLUMEN AI"
-      ></textarea>
-
+      <textarea id="prompt" rows="1" placeholder="Ask LLUMEN AI..." aria-label="Message LLUMEN AI"></textarea>
       <div class="toolbar">
         <label class="attach-label" for="file-input">+ PDF / Image</label>
-        <input
-          id="file-input"
-          type="file"
-          accept=".pdf,image/png,image/jpeg,image/webp,image/gif"
-          hidden
-        />
-
-        <button
-          id="mic-btn"
-          class="mic-btn"
-          type="button"
-          aria-label="Voice input"
-          aria-pressed="false"
-          title="Voice input"
-        >
+        <input id="file-input" type="file" accept=".pdf,image/png,image/jpeg,image/webp,image/gif" hidden />
+        <button id="mic-btn" class="mic-btn" type="button" aria-label="Voice input" aria-pressed="false" title="Voice input">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="9" y="2" width="6" height="12" rx="3" />
-            <path d="M5 10v1a7 7 0 0 0 14 0v-1" />
-            <line x1="12" y1="18" x2="12" y2="22" />
-            <line x1="8" y1="22" x2="16" y2="22" />
+            <rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10v1a7 7 0 0 0 14 0v-1" /><line x1="12" y1="18" x2="12" y2="22" /><line x1="8" y1="22" x2="16" y2="22" />
           </svg>
         </button>
-
         <button id="send-btn" class="send-btn" type="submit" aria-label="Send" title="Send">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M21.4 3.2a1.2 1.2 0 0 1 1.4 1.4L17.9 20.6a1.2 1.2 0 0 1-2.2.2l-3.6-6.9-6.9-3.6a1.2 1.2 0 0 1 .2-2.2L21.4 3.2Z" fill="currentColor" />
@@ -355,7 +239,10 @@
     integrity="sha384-k8o8HikHweyzW55Wd3wl18ovJj6vHVYNQeQbeSM0fxx+0WiH4TcccOG9uz8Xd2JR"
     crossorigin="anonymous"
   ></script>
-  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.7/dist/purify.min.js"></script>
+  <script
+    src="https://cdn.jsdelivr.net/npm/dompurify@3.1.7/dist/purify.min.js"
+    crossorigin="anonymous"
+  ></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script type="module" src="./app.js"></script>
 </body>
