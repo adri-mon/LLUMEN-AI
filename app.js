@@ -20,6 +20,11 @@ const STOP_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="cur
 const PDF_ICON_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
 
 const htmlEl = document.documentElement;
+const introViewEl = document.getElementById("intro-view");
+const chatShellEl = document.getElementById("chat-shell");
+const introThemeBtn = document.getElementById("intro-theme-toggle");
+const introThemeIcon = document.getElementById("intro-theme-icon");
+const backToIntroBtn = document.getElementById("back-to-intro-btn");
 const menuWrap = document.querySelector(".menu-wrap");
 const menuToggle = document.getElementById("menu-toggle");
 const menuPopover = document.getElementById("menu-popover");
@@ -55,12 +60,68 @@ const state = {
 };
 
 const activeMaps = new Set();
+let revealObserver = null;
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
 let listening = false;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const initScrollReveals = () => {
+  const items = document.querySelectorAll("[data-reveal]");
+  if (!items.length) return;
+
+  if (revealObserver) {
+    revealObserver.disconnect();
+  }
+
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (reduced || !("IntersectionObserver" in window)) {
+    items.forEach((el) => el.classList.add("is-visible"));
+    return;
+  }
+
+  // Reveal strictly one by one as each element crosses the viewport threshold
+  revealObserver = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          revealObserver.unobserve(entry.target);
+        }
+      });
+    },
+    {
+      threshold: 0.25,
+      rootMargin: "0px 0px -8% 0px",
+    }
+  );
+
+  items.forEach((el) => {
+    el.classList.remove("is-visible");
+    revealObserver.observe(el);
+  });
+};
+
+const showView = (viewName) => {
+  const isChat = viewName === "chat";
+  if (introViewEl) introViewEl.hidden = isChat;
+  if (chatShellEl) chatShellEl.hidden = !isChat;
+  if (isChat) {
+    setMenuOpen(false);
+    autoResizeTextarea();
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    promptEl?.focus({ preventScroll: true });
+  } else {
+    window.scrollTo({ top: 0, behavior: "auto" });
+    initScrollReveals();
+  }
+};
+
+const wakeBackend = () => {
+  fetch(`${BACKEND_URL}/health`, { method: "GET", mode: "cors" }).catch(() => {});
+};
 
 const destroyActiveMaps = () => {
   for (const map of activeMaps) {
@@ -432,8 +493,10 @@ const syncShareVisibility = () => {
 
 const setTheme = (dark) => {
   htmlEl.classList.toggle("dark-mode", dark);
-  themeIcon.textContent = dark ? "☀️" : "🌙";
-  themeLabel.textContent = dark ? "Light mode" : "Dark mode";
+  const icon = dark ? "☀️" : "🌙";
+  if (themeIcon) themeIcon.textContent = icon;
+  if (introThemeIcon) introThemeIcon.textContent = icon;
+  if (themeLabel) themeLabel.textContent = dark ? "Light mode" : "Dark mode";
   try { localStorage.setItem(THEME_STORAGE_KEY, dark ? "dark" : "light"); } catch (_) {}
 };
 
@@ -654,6 +717,16 @@ const renderMessages = () => {
   syncShareVisibility();
 };
 
+// Intro <-> Chat view wiring
+document.querySelectorAll("[data-open-chat]").forEach((btn) => {
+  btn.addEventListener("click", () => showView("chat"));
+});
+
+backToIntroBtn?.addEventListener("click", () => {
+  setMenuOpen(false);
+  showView("intro");
+});
+
 if (menuToggle && menuPopover) {
   setMenuOpen(!menuPopover.hidden);
   menuToggle.addEventListener("click", (e) => {
@@ -679,6 +752,7 @@ window.addEventListener("beforeunload", () => {
   if (state.activeAbort) state.activeAbort.abort();
   stopSpeechRecognition();
   destroyActiveMaps();
+  if (revealObserver) revealObserver.disconnect();
 });
 
 try {
@@ -687,9 +761,13 @@ try {
   setTheme(false);
 }
 
-themeBtn.addEventListener("click", () => {
+themeBtn?.addEventListener("click", () => {
   setTheme(!htmlEl.classList.contains("dark-mode"));
   setMenuOpen(false);
+});
+
+introThemeBtn?.addEventListener("click", () => {
+  setTheme(!htmlEl.classList.contains("dark-mode"));
 });
 
 clearHistoryBtn.addEventListener("click", () => {
@@ -1063,6 +1141,7 @@ if (micBtn) {
   });
 }
 
+// Initial boot: resume chat if this tab already has messages, otherwise show the scrollable intro
 state.chats = loadSessionChats();
 if (state.chats.length > 0) {
   state.activeChatId = state.chats[0].id;
@@ -1070,6 +1149,10 @@ if (state.chats.length > 0) {
     ? state.chats[0].history.map((m) => sanitizeHistoryEntry(m, { persistSafe: false })).filter(Boolean)
     : [];
   renderMessages();
+  showView("chat");
+} else {
+  showView("intro");
+  wakeBackend();
 }
 assertMarkdownDeps();
 renderHistoryList();
