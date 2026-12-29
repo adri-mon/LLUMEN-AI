@@ -30,79 +30,127 @@
 <body>
   <!-- Scrollable Portfolio-Style Intro -->
   <section id="intro-view" class="intro-view" aria-label="LLUMEN AI Introduction">
-    <nav class="intro-nav">
+    <header class="intro-nav">
       <div class="intro-brand-mini">LLUMEN AI</div>
       <div class="intro-nav-actions">
         <button id="intro-theme-toggle" class="intro-icon-btn" type="button" aria-label="Toggle theme" title="Toggle theme">
           <span id="intro-theme-icon" aria-hidden="true">🌙</span>
         </button>
-        <button class="intro-skip-btn" type="button" data-open-chat>Skip to chat</button>
+        <button class="intro-skip-btn" type="button" data-open-chat>Open Chat</button>
       </div>
-    </nav>
+    </header>
 
-    <!-- Act 1: Hero -->
+    <!-- Act 1: Hero with live prompt box -->
     <div class="intro-hero">
-      <p class="intro-eyebrow reveal-item" data-reveal>A FuzzyKernel Project</p>
-      <h1 class="intro-title reveal-item" data-reveal>LLUMEN AI</h1>
+      <p class="intro-eyebrow reveal-item" data-reveal>FuzzyKernel · LLUMEN AI</p>
+      <h1 class="intro-title reveal-item" data-reveal>Ask anything. Grounded in seconds.</h1>
       <p class="intro-subtitle reveal-item" data-reveal>
-        Grounded answers, clickable source links, document &amp; image analysis, voice input, and live map previews — all in one fast, minimal workspace.
+        Live RSS &amp; Wikipedia grounding, clickable source links, PDF &amp; image analysis, voice input, and embedded Leaflet maps in one workspace.
       </p>
-      <div class="intro-cta-row reveal-item" data-reveal>
-        <button class="intro-btn-primary" type="button" data-open-chat>Open LLUMEN AI</button>
-        <a class="intro-btn-secondary" href="#capabilities">Explore capabilities</a>
-      </div>
-      <div class="intro-scroll-cue reveal-item" data-reveal aria-hidden="true">
-        <span>Scroll to explore</span>
-        <span class="intro-scroll-arrow">↓</span>
-      </div>
-    </div>
 
-    <!-- Act 2: Capabilities (each card reveals individually on scroll) -->
-    <div id="capabilities" class="intro-section">
-      <p class="intro-section-kicker reveal-item" data-reveal>Capabilities</p>
-      <h2 class="intro-section-heading reveal-item" data-reveal>Built to stay grounded and useful</h2>
+      <form id="intro-prompt-form" class="intro-prompt-box reveal-item" data-reveal>
+        <input
+          id="intro-prompt-input"
+          type="text"
+          placeholder="Ask a question, check updates, or locate a place..."
+          aria-label="Start a chat with LLUMEN AI"
+        />
+        <button type="submit" class="intro-btn-primary">Ask</button>
+      </form>
 
-      <div class="intro-feature-list">
-        <article class="intro-feature-card reveal-item" data-reveal>
-          <span class="intro-feature-index">01</span>
-          <h3>Live Search &amp; RSS Grounding</h3>
-          <p>Pulls current headlines via Google News RSS, optional Jina Reader excerpts, and Wikipedia summaries without relying on stale timelines.</p>
-        </article>
-
-        <article class="intro-feature-card reveal-item" data-reveal>
-          <span class="intro-feature-index">02</span>
-          <h3>Verified Reference Links</h3>
-          <p>Formats official portals, news sources, and bare URLs as clean, clickable Markdown links with a strict sanitizer.</p>
-        </article>
-
-        <article class="intro-feature-card reveal-item" data-reveal>
-          <span class="intro-feature-index">03</span>
-          <h3>PDF, Image &amp; Voice Ready</h3>
-          <p>Attach PDFs for context, upload images for vision analysis, or speak prompts directly with built-in voice input.</p>
-        </article>
-
-        <article class="intro-feature-card reveal-item" data-reveal>
-          <span class="intro-feature-index">04</span>
-          <h3>Embedded Map Previews</h3>
-          <p>Detects location queries automatically using Nominatim (with optional Geoapify fallback) and renders a compact Leaflet map card right inside chat.</p>
-        </article>
+      <div class="intro-starters reveal-item" data-reveal>
+        <button type="button" class="intro-starter-chip" data-starter-prompt="Latest exam &amp; education updates in India">
+          Latest updates
+        </button>
+        <button type="button" class="intro-starter-chip" data-starter-prompt="Where is Sister Nivedita University located?">
+          Map lookup
+        </button>
+        <button type="button" class="intro-starter-chip" data-starter-prompt="Summarize key concepts from an attached PDF">
+          PDF &amp; Vision
+        </button>
       </div>
     </div>
 
-    <!-- Act 3: Mock Chat + Map Preview (each element reveals one by one) -->
+    <!-- Act 2: Pill Tabs + Tilted 3-Card Carousel -->
     <div class="intro-section">
-      <p class="intro-section-kicker reveal-item" data-reveal>Preview</p>
-      <h2 class="intro-section-heading reveal-item" data-reveal>How a response looks inside LLUMEN</h2>
+      <p class="intro-section-kicker reveal-item" data-reveal>Interactive Showcase</p>
+      <h2 class="intro-section-heading reveal-item" data-reveal>Built for real answers, not filler</h2>
+
+      <div class="intro-tabs reveal-item" data-reveal role="tablist" aria-label="LLUMEN AI capabilities">
+        <button type="button" class="intro-tab is-active" role="tab" aria-selected="true" data-tab="rss">
+          Live News &amp; RSS
+        </button>
+        <button type="button" class="intro-tab" role="tab" aria-selected="false" data-tab="links">
+          Verified Links
+        </button>
+        <button type="button" class="intro-tab" role="tab" aria-selected="false" data-tab="vision">
+          PDF &amp; Vision
+        </button>
+        <button type="button" class="intro-tab" role="tab" aria-selected="false" data-tab="maps">
+          Map Previews
+        </button>
+        <button type="button" class="intro-tab" role="tab" aria-selected="false" data-tab="voice">
+          Voice Input
+        </button>
+      </div>
+
+      <div class="intro-carousel reveal-item" data-reveal>
+        <article class="carousel-card side-left" data-slide-index="0">
+          <span class="carousel-tag">Grounding</span>
+          <h3>Google News RSS + Jina + Wiki</h3>
+          <p>Zero-key retrieval keeps dates and headlines anchored to the present.</p>
+        </article>
+        <article id="carousel-center" class="carousel-card center" data-slide-index="1">
+          <span id="carousel-tag" class="carousel-tag">Live News &amp; RSS</span>
+          <h3 id="carousel-title">Current headlines without stale memory</h3>
+          <p id="carousel-copy">Fetches recent reports and optional reader excerpts before generating an answer.</p>
+        </article>
+        <article class="carousel-card side-right" data-slide-index="2">
+          <span class="carousel-tag">Workspace</span>
+          <h3>FastAPI + Tab-Scoped History</h3>
+          <p>Clean dark &amp; light UI with instant handoff into the live chat deck.</p>
+        </article>
+      </div>
+    </div>
+
+    <!-- Act 3: 3-Step Split + Mock Chat -->
+    <div class="intro-section intro-split">
+      <div class="intro-steps">
+        <p class="intro-section-kicker reveal-item" data-reveal>Workflow</p>
+        <h2 class="intro-section-heading reveal-item" data-reveal>Three steps from prompt to proof</h2>
+
+        <div class="intro-step-card reveal-item" data-reveal>
+          <span class="step-num">1</span>
+          <div>
+            <h3>Ask, speak, or attach</h3>
+            <p>Type a prompt, use voice input, or attach a PDF / image.</p>
+          </div>
+        </div>
+
+        <div class="intro-step-card reveal-item" data-reveal>
+          <span class="step-num">2</span>
+          <div>
+            <h3>Ground with live web &amp; geocoding</h3>
+            <p>Combines RSS/Wikipedia results with Nominatim or Geoapify coordinates.</p>
+          </div>
+        </div>
+
+        <div class="intro-step-card reveal-item" data-reveal>
+          <span class="step-num">3</span>
+          <div>
+            <h3>Read with links &amp; map cards</h3>
+            <p>Sanitized Markdown links and embedded Leaflet previews stay right in the thread.</p>
+          </div>
+        </div>
+      </div>
 
       <div class="intro-preview-shell">
         <div class="mock-bubble mock-user reveal-item" data-reveal>
           Where is Sister Nivedita University located?
         </div>
-
         <div class="mock-bubble mock-assistant reveal-item" data-reveal>
-          <p>Sister Nivedita University is located in Action Area I, New Town, Kolkata, West Bengal, India.</p>
+          <p>Located in Action Area I, New Town, Kolkata, West Bengal — with a verified map card below.</p>
         </div>
-
         <div class="mock-map-card reveal-item" data-reveal>
           <div class="mock-map-header">
             <strong>Sister Nivedita University, New Town, Kolkata</strong>
@@ -112,32 +160,41 @@
             <div class="mock-map-pin"></div>
             <span class="mock-map-badge">Leaflet + OpenStreetMap</span>
           </div>
-          <div class="mock-map-footer">
-            <span>Open in OpenStreetMap ↗</span>
-          </div>
+          <div class="mock-map-footer">Open in OpenStreetMap ↗</div>
         </div>
       </div>
     </div>
 
-    <!-- Act 4: Stack Strip (each chip reveals individually) -->
+    <!-- Act 4: 3-Column Value Strip -->
     <div class="intro-section">
-      <p class="intro-section-kicker reveal-item" data-reveal>Architecture</p>
-      <h2 class="intro-section-heading reveal-item" data-reveal>Lightweight by design</h2>
-      <div class="intro-stack-grid">
-        <div class="intro-stack-pill reveal-item" data-reveal>FastAPI on Render</div>
-        <div class="intro-stack-pill reveal-item" data-reveal>OpenRouter Free Models</div>
-        <div class="intro-stack-pill reveal-item" data-reveal>Google News RSS + Jina + Wikipedia</div>
-        <div class="intro-stack-pill reveal-item" data-reveal>Nominatim / Geoapify</div>
-        <div class="intro-stack-pill reveal-item" data-reveal>Leaflet Map Cards</div>
-        <div class="intro-stack-pill reveal-item" data-reveal>Tab-Scoped Session History</div>
+      <div class="intro-values">
+        <div class="intro-value-card reveal-item" data-reveal>
+          <h3>Keyless Resilience</h3>
+          <p>RSS, Jina Reader, Wikipedia, and Nominatim work without paid lock-in.</p>
+        </div>
+        <div class="intro-value-card reveal-item" data-reveal>
+          <h3>CSP &amp; SRI Hardened</h3>
+          <p>DOMPurify link sanitization, strict CSP headers, and SRI-pinned scripts.</p>
+        </div>
+        <div class="intro-value-card reveal-item" data-reveal>
+          <h3>Session-Private</h3>
+          <p>Tab chat history lives in sessionStorage and clears cleanly on exit.</p>
+        </div>
       </div>
     </div>
 
-    <!-- Act 5: Final Launch Gate -->
+    <!-- Act 5: Thin Marquee + Final CTA -->
+    <div class="intro-marquee reveal-item" data-reveal aria-hidden="true">
+      <div class="intro-marquee-track">
+        <span>FastAPI · Render · OpenRouter · Google News RSS · Jina Reader · Wikipedia · Nominatim · Geoapify · Leaflet · FuzzyKernel ·</span>
+        <span>FastAPI · Render · OpenRouter · Google News RSS · Jina Reader · Wikipedia · Nominatim · Geoapify · Leaflet · FuzzyKernel ·</span>
+      </div>
+    </div>
+
     <div class="intro-launch">
-      <h2 class="intro-launch-title reveal-item" data-reveal>Ready to ask something?</h2>
+      <h2 class="intro-launch-title reveal-item" data-reveal>Ready to open the workspace?</h2>
       <p class="intro-launch-sub reveal-item" data-reveal>Developed by Shumaisul Islam &amp; Adrish Mondal under FuzzyKernel.</p>
-      <div class="intro-cta-row reveal-item" data-reveal>
+      <div class="reveal-item" data-reveal>
         <button class="intro-btn-primary intro-btn-lg" type="button" data-open-chat>Launch LLUMEN AI Chat</button>
       </div>
     </div>
