@@ -103,7 +103,7 @@ let rec = null;
 let listening = false;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Lightweight native WebGL hero shader (no external library needed)
+// Lightweight monochrome WebGL hero shader (no external library needed)
 const initHeroWebGL = () => {
   if (!heroCanvas || webglStopFn) return;
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
@@ -128,9 +128,9 @@ const initHeroWebGL = () => {
       float d = length(p - m);
       float wave = sin(d * 10.0 - u_time * 1.1) * 0.5 + 0.5;
       float ring = smoothstep(0.62, 0.0, d) * wave;
-      vec3 accent = vec3(0.388, 0.400, 0.945);
-      float alpha = ring * (u_dark > 0.5 ? 0.28 : 0.14);
-      gl_FragColor = vec4(accent, alpha);
+      vec3 shade = u_dark > 0.5 ? vec3(0.85, 0.85, 0.88) : vec3(0.16, 0.16, 0.18);
+      float alpha = ring * (u_dark > 0.5 ? 0.18 : 0.12);
+      gl_FragColor = vec4(shade, alpha);
     }
   `;
 
@@ -162,7 +162,11 @@ const initHeroWebGL = () => {
   const uMouse = gl.getUniformLocation(prog, "u_mouse");
   const uDark = gl.getUniformLocation(prog, "u_dark");
 
-  let mx = 0.65, my = 0.35, rafId = 0, running = true;
+  let mx = 0.65;
+  let my = 0.35;
+  let rafId = 0;
+  let running = true;
+
   const resize = () => {
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const w = heroCanvas.clientWidth || 1;
@@ -239,7 +243,6 @@ const initScrollReveals = () => {
     return;
   }
 
-  let batchIndex = 0;
   revealObserver = new IntersectionObserver(
     (entries) => {
       const visible = entries.filter((e) => e.isIntersecting);
@@ -248,7 +251,6 @@ const initScrollReveals = () => {
         entry.target.style.setProperty("--reveal-delay", `${delay}ms`);
         entry.target.classList.add("is-visible");
         revealObserver.unobserve(entry.target);
-        batchIndex += 1;
       });
     },
     { threshold: 0.18, rootMargin: "0px 0px -6% 0px" }
@@ -615,7 +617,9 @@ const renderAttachments = () => {
   }
 };
 
-const syncShareVisibility = () => { shareBtn.hidden = state.history.length === 0; };
+const syncShareVisibility = () => {
+  shareBtn.hidden = state.history.length === 0;
+};
 
 const setTheme = (dark) => {
   htmlEl.classList.toggle("dark-mode", dark);
@@ -710,7 +714,10 @@ const appendUserRow = (content, imageDataUrl = null) => {
 const createAssistantRow = (initialText = "", { withSkeleton = false, initialLabel = "Thinking", location = null } = {}) => {
   const row = document.createElement("div");
   row.className = "row assistant";
-  let thinkingWrap = null, labelTextEl = null, stack = null;
+  let thinkingWrap = null;
+  let labelTextEl = null;
+  let stack = null;
+
   if (withSkeleton) {
     thinkingWrap = document.createElement("div");
     thinkingWrap.className = "thinking-wrap";
@@ -727,6 +734,7 @@ const createAssistantRow = (initialText = "", { withSkeleton = false, initialLab
     thinkingWrap.append(label, stack);
     row.appendChild(thinkingWrap);
   }
+
   const textDiv = document.createElement("div");
   textDiv.className = "msg-text";
   if (initialText) renderMarkdownInto(textDiv, initialText);
@@ -959,7 +967,9 @@ formEl.addEventListener("submit", async (e) => {
   syncSendButtonState();
   statusEl.textContent = "";
   const controller = new AbortController();
-  let fullReply = "", responseLocation = null, streamSawDone = false;
+  let fullReply = "";
+  let responseLocation = null;
+  let streamSawDone = false;
   const coldStartHintId = setTimeout(() => {
     if (state.isGenerating && state.activeRequestChatId === requestChatId && !fullReply) {
       setStreamActivity("Waking up Render backend", requestChatId);
