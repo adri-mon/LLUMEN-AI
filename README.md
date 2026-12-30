@@ -18,5 +18,5 @@ Monochrome AI chat workspace by **FuzzyKernel** (GitHub Pages frontend + FastAPI
 - **Frontend:** `python -m http.server 5500` (deploy static files to GitHub Pages).
 
 ## Maintainers
-- **Adrish Mondal** — `adrishmon312@gmail.com` · [LinkedIn](https://www.linkedin.com/in/adrish-mondal-866305420)
+- **Adrish Mondal** — `adrishmon312@gmail.com` · [LinkedIn](https://www.linkedin.com/in/adrishmondal312)
 - **Shumaisul Islam** — `kaifk12302@gmail.com` · [LinkedIn](https://www.linkedin.com/in/shumaisul-islam-a3239131b)
