@@ -1,6 +1,7 @@
 /**
  * LLUMEN AI — Chat Viewport Lock, Mobile Keyboard Docking,
  * 0.94s Sand-Gravity Brand Collapse, Magnetic Snap Audio & ECG Monitor
+ * Save in repo root as exact filename: chat.js (or chat-ui.js if matched to script tag)
  */
 (() => {
   const root = document.documentElement;
@@ -23,7 +24,6 @@
   let baselineHeight = window.innerHeight;
   let isComposingText = false;
 
-  // Ensure intro reveals are visible immediately and stay revealed on scroll
   const markIntroRevealsVisible = () => {
     document.querySelectorAll("[data-reveal]").forEach((el) => {
       el.classList.add("is-visible");
@@ -569,7 +569,7 @@
   };
 
   const onAnyKeyboardTap = (e) => {
-    if (brandDismissed || sandAnimating) return;
+    if (!isChatVisible() || messagesEl.children.length > 0) return;
     if (e.type === "keydown") {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const ignored = new Set([
@@ -578,27 +578,31 @@
       ]);
       if (ignored.has(e.key)) return;
     }
-    triggerBrandSandCollapse();
+    if (!sandAnimating) {
+      brandDismissed = false;
+      heroBrand?.classList.remove("is-hidden");
+      triggerBrandSandCollapse();
+    }
   };
 
-  promptEl.addEventListener("keydown", onAnyKeyboardTap);
+  promptEl.addEventListener("keydown", onAnyKeyboardTap, { capture: true });
   promptEl.addEventListener("beforeinput", onAnyKeyboardTap);
   promptEl.addEventListener("compositionstart", () => {
     isComposingText = true;
-    triggerBrandSandCollapse();
+    onAnyKeyboardTap({ type: "compositionstart" });
   });
   promptEl.addEventListener("compositionupdate", (e) => {
     isComposingText = Boolean(e.data && e.data.length > 0);
-    if (isComposingText) triggerBrandSandCollapse();
+    if (isComposingText) onAnyKeyboardTap({ type: "compositionupdate" });
   });
   promptEl.addEventListener("compositionend", () => {
     isComposingText = false;
   });
   promptEl.addEventListener("input", () => {
-    if (promptEl.value.length > 0) triggerBrandSandCollapse();
+    if (promptEl.value.length > 0) onAnyKeyboardTap({ type: "input" });
     else isComposingText = false;
   });
-  promptEl.addEventListener("paste", () => triggerBrandSandCollapse());
+  promptEl.addEventListener("paste", () => onAnyKeyboardTap({ type: "paste" }));
 
   promptEl.addEventListener("focus", () => {
     clearTimeout(restoreTimerId);
@@ -649,9 +653,7 @@
 
   const shellObserver = new MutationObserver(() => {
     baselineHeight = window.innerHeight;
-    if (!chatShell.hidden) {
-      markIntroRevealsVisible();
-    }
+    if (!chatShell.hidden) markIntroRevealsVisible();
     if (isChatVisible() && messagesEl.children.length === 0 && promptEl.value.trim().length === 0) {
       showBrand();
     } else {
@@ -672,10 +674,10 @@
   });
 
   // =========================================================
-  // Magnetic Attachment ("chukked") Sound on Intro Buttons
+  // Magnetic Attachment ("chukked") Sound on Intro & Theme Toggles
   // =========================================================
-  const INTRO_CLICKABLE_SELECTOR =
-    'button, [role="button"], [role="switch"], [role="tab"], .mock-map-foot a';
+  const SOUND_TARGET_SELECTOR =
+    '#intro-view button, #intro-view [role="button"], #intro-view [role="switch"], #intro-view [role="tab"], #intro-view .mock-map-foot a, #theme-toggle, #intro-theme-toggle';
 
   let magnetAudioCtx = null;
   let magnetNoiseBuf = null;
@@ -762,20 +764,22 @@
     latchNoise.stop(tLatch + 0.02);
   };
 
-  if (introView) {
-    introView.addEventListener(
-      "click",
-      (e) => {
-        if (introView.hidden) return;
-        const el = e.target && typeof e.target.closest === "function"
-          ? e.target.closest(INTRO_CLICKABLE_SELECTOR)
-          : null;
-        if (!el || !introView.contains(el) || el.disabled) return;
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      const el = e.target && typeof e.target.closest === "function"
+        ? e.target.closest(SOUND_TARGET_SELECTOR)
+        : null;
+      if (!el || el.disabled) return;
+      const ctx = ensureMagnetAudio();
+      if (ctx && ctx.state === "suspended") {
+        ctx.resume().then(() => playMagneticSnap()).catch(() => {});
+      } else {
         playMagneticSnap();
-      },
-      { capture: true }
-    );
-  }
+      }
+    },
+    { capture: true, passive: true }
+  );
 
   // =========================================================
   // Audio-Reactive ECG Voice Monitor
