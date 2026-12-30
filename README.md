@@ -1,7 +1,6 @@
 # LLUMEN AI
 
 <p align="center">
-  <strong>Obsidian Liquid Glass. Real-Time Grounding. Zero Noise.</strong><br />
   A monochrome, privacy-first AI chat workspace engineered under <strong>FuzzyKernel</strong> — pairing a static GitHub Pages frontend with a FastAPI backend on Render, OpenRouter reasoning/vision routing, keyless live grounding, and embedded Leaflet map cards.
 </p>
 
