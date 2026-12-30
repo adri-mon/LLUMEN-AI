@@ -934,6 +934,23 @@ html.dark-mode .mock-map-leaflet .leaflet-tile-pane {
   text-decoration: none;
 }
 
+.map-fallback {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
+
+.map-fallback a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .principle {
   display: flex;
   flex-direction: column;
@@ -1241,6 +1258,12 @@ html:not(.llumen-ui-ready) .shell:has(#messages:not(:empty)) .top-strip {
 .msg-text { font-size: 0.95rem; line-height: 1.62; overflow-wrap: anywhere; word-break: break-word; max-width: 100%; }
 .row.user .msg-text { white-space: pre-wrap; background: var(--surface); border-radius: 14px; padding: 10px 14px; }
 
+.routing-strip { display: flex; flex-wrap: wrap; gap: 6px; }
+.routing-badge { font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); }
+.source-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.source-chip { font-size: 0.76rem; color: var(--text); text-decoration: none; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); }
+.source-chip:hover { border-color: var(--text); }
+
 .map-card { width: 100%; max-width: 440px; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface); margin-top: 4px; }
 .map-card-header { padding: 8px 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
 .map-card-title { font-size: 0.86rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1292,6 +1315,15 @@ html.dark-mode .map-canvas .leaflet-tile-pane { filter: invert(0.94) contrast(1.
   border-color: var(--lg-strong-border);
   color: var(--lg-strong-text);
   box-shadow: var(--lg-strong-shadow);
+}
+
+.retry-btn {
+  align-self: flex-start;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
 }
 
 .deck {
@@ -1464,7 +1496,6 @@ html.keyboard-open .deck textarea {
   }
 }
 
-
 /* =========================================================
    Smooth Message Bar <-> Live Audio-Reactive ECG Monitor Morph
    ========================================================= */
@@ -1562,14 +1593,13 @@ html.keyboard-open .input-morph-slot.is-recording {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #ef4444;
-  box-shadow: 0 0 8px rgba(239, 68, 68, 0.75);
+  background: var(--accent);
   animation: ecg-dot-blink 1s ease-in-out infinite;
 }
 
 @keyframes ecg-dot-blink {
   0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(0.82); }
+  50% { opacity: 0.35; transform: scale(0.82); }
 }
 
 .voice-ecg-metrics {
