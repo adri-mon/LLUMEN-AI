@@ -29,13 +29,10 @@
   let isComposingText = false;
 
   const markIntroRevealsVisible = () => {
-    document.querySelectorAll("[data-reveal]").forEach((el) => {
-      el.classList.add("is-visible");
-    });
+    document.querySelectorAll("[data-reveal]").forEach((el) => el.classList.add("is-visible"));
   };
   markIntroRevealsVisible();
 
-  // Single-sound magnetic snap on click (no double sound on pointerdown + click)
   const SOUND_TARGET_SELECTOR =
     '#intro-view button, #intro-view [role="button"], #intro-view [role="switch"], #intro-view [role="tab"], #intro-view .mock-map-foot a, #theme-toggle, #intro-theme-toggle';
 
@@ -52,20 +49,15 @@
       const len = Math.max(1, Math.floor(sr * 0.024));
       magnetNoiseBuf = magnetAudioCtx.createBuffer(1, len, sr);
       const data = magnetNoiseBuf.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sr * 0.0032));
-      }
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sr * 0.0032));
     }
-    if (magnetAudioCtx.state === "suspended") {
-      magnetAudioCtx.resume().catch(() => {});
-    }
+    if (magnetAudioCtx.state === "suspended") magnetAudioCtx.resume().catch(() => {});
     return magnetAudioCtx;
   };
 
   const playMagneticSnap = () => {
     const ctx = ensureMagnetAudio();
     if (!ctx || !magnetNoiseBuf) return;
-
     const now = ctx.currentTime;
     const master = ctx.createGain();
     master.gain.setValueAtTime(0.65, now);
@@ -110,9 +102,7 @@
   document.addEventListener(
     "click",
     (e) => {
-      const el = e.target && typeof e.target.closest === "function"
-        ? e.target.closest(SOUND_TARGET_SELECTOR)
-        : null;
+      const el = e.target?.closest?.(SOUND_TARGET_SELECTOR);
       if (!el || el.disabled) return;
       const now = performance.now();
       if (now - lastSoundTriggerMs < 140) return;
@@ -123,7 +113,6 @@
     { capture: true, passive: true }
   );
 
-  // Sand-gravity collapse
   let sandCanvas = null, sandCtx = null, sandRafId = 0, sandAnimating = false, brandDismissed = false, restoreTimerId = 0;
   const isChatVisible = () => !chatShell.hidden;
   const clampByte = (v) => Math.max(0, Math.min(255, Math.round(v)));
@@ -333,20 +322,15 @@
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (IGNORED_BRAND_KEYS.has(e.key)) return;
     }
-    if (e?.type === "beforeinput") {
-      if (String(e.inputType || "").startsWith("delete")) return;
-    }
+    if (e?.type === "beforeinput" && String(e.inputType || "").startsWith("delete")) return;
     if (!brandDismissed && !sandAnimating) triggerBrandSandCollapse(false);
   };
 
   promptEl.addEventListener("keydown", onPromptTyping, { capture: true });
   promptEl.addEventListener("beforeinput", onPromptTyping);
   promptEl.addEventListener("input", () => {
-    if (promptEl.value.trim().length > 0) {
-      onPromptTyping({ type: "input" });
-    } else if (!isComposingText && messagesEl.children.length === 0) {
-      showBrand();
-    }
+    if (promptEl.value.trim().length > 0) onPromptTyping({ type: "input" });
+    else if (!isComposingText && messagesEl.children.length === 0) showBrand();
   });
   promptEl.addEventListener("compositionstart", () => { isComposingText = true; });
   promptEl.addEventListener("compositionupdate", (e) => {
@@ -379,7 +363,7 @@
   }
   window.addEventListener("resize", scheduleViewportSync);
 
-  // ECG voice monitor
+  // ECG voice monitor coordinated with app.js SpeechRecognition state
   let ecgActive = false, ecgStream = null, ecgAudioCtx = null, ecgAnalyser = null, ecgSource = null, ecgTimeData = null, ecgRafId = 0, ecgStartMs = 0, ecgHistory = new Float32Array(260), ecgSmoothRms = 0, ecgSessionToken = 0;
 
   const stopVoiceEcg = () => {
@@ -392,7 +376,6 @@
     ecgSmoothRms = 0; ecgHistory.fill(0);
     inputMorphSlot?.classList.remove("is-recording"); chatForm?.classList.remove("is-recording");
     ecgPanel?.setAttribute("aria-hidden", "true"); promptEl.removeAttribute("aria-hidden");
-    micBtn?.classList.remove("listening"); micBtn?.setAttribute("aria-pressed", "false");
   };
 
   const drawEcgFrame = (nowMs) => {
@@ -415,7 +398,7 @@
     if (ecgMetrics) ecgMetrics.textContent = `${db} dB · ${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
     const midY = H * 0.5, dx = (W - 10) / (ecgHistory.length - 1);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    ctx.strokeStyle = root.classList.contains("dark-mode") ? "#f4f4f5" : "#09090b"; ctx.lineWidth = 2; ctx.beginPath();
+    ctx.strokeStyle = root.classList.contains("dark-mode") ? "#f5f5f7" : "#050507"; ctx.lineWidth = 2; ctx.beginPath();
     for (let i = 0; i < ecgHistory.length; i++) { const y = midY - ecgHistory[i] * H * 0.42; if (i === 0) ctx.moveTo(0, y); else ctx.lineTo(i * dx, y); }
     ctx.stroke();
     ecgRafId = window.requestAnimationFrame(drawEcgFrame);
@@ -426,7 +409,6 @@
     const token = ++ecgSessionToken; ecgActive = true; ecgStartMs = performance.now(); ecgSmoothRms = 0; ecgHistory.fill(0);
     inputMorphSlot?.classList.add("is-recording"); chatForm?.classList.add("is-recording");
     ecgPanel.setAttribute("aria-hidden", "false"); promptEl.setAttribute("aria-hidden", "true");
-    micBtn?.classList.add("listening"); micBtn?.setAttribute("aria-pressed", "true");
     if (ecgLabel) ecgLabel.textContent = "LIVE VOICE MONITOR";
     ecgRafId = window.requestAnimationFrame(drawEcgFrame);
     try {
@@ -441,10 +423,11 @@
     } catch (_) { if (ecgActive && token === ecgSessionToken && ecgLabel) ecgLabel.textContent = "MIC STREAM BLOCKED"; }
   };
 
-  if (micBtn && ecgPanel) {
-    micBtn.addEventListener("click", () => (ecgActive ? stopVoiceEcg() : startVoiceEcg()));
-    window.addEventListener("pagehide", stopVoiceEcg);
-  }
+  window.addEventListener("llumen:mic-state", (e) => {
+    if (e?.detail?.listening) startVoiceEcg();
+    else stopVoiceEcg();
+  });
+  window.addEventListener("pagehide", stopVoiceEcg);
 
   if (messagesEl.children.length > 0 || promptEl.value.trim().length > 0) hideBrandInstant();
   else showBrand();
