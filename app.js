@@ -17,6 +17,8 @@ const INTRO_SNU_COORDS = { lat: 22.5816, lon: 88.4589 };
 
 const COPY_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
 const CHECK_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`;
+const RETRY_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>`;
+const SHARE_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><polyline points="7 9 12 4 17 9"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>`;
 const SEND_ICON_SVG = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21.4 3.2a1.2 1.2 0 0 1 1.4 1.4L17.9 20.6a1.2 1.2 0 0 1-2.2.2l-3.6-6.9-6.9-3.6a1.2 1.2 0 0 1 .2-2.2L21.4 3.2Z" fill="currentColor" /><path d="M21.6 3.4 11.4 13.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>`;
 const STOP_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" /></svg>`;
 const PDF_ICON_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
@@ -387,7 +389,7 @@ const setTheme = (dark) => {
 
 const buildCopyButton = (content) => {
   const copyBtn = document.createElement("button");
-  copyBtn.type = "button"; copyBtn.className = "copy-mini"; copyBtn.setAttribute("aria-label", "Copy answer"); copyBtn.innerHTML = COPY_ICON_SVG;
+  copyBtn.type = "button"; copyBtn.className = "copy-mini"; copyBtn.setAttribute("aria-label", "Copy answer"); copyBtn.title = "Copy"; copyBtn.innerHTML = COPY_ICON_SVG;
   copyBtn.addEventListener("click", async () => {
     if (await copyTextFallback(content)) {
       copyBtn.classList.add("copied"); copyBtn.innerHTML = CHECK_ICON_SVG;
@@ -439,7 +441,9 @@ const buildAssistantActionsBar = (content, getHistoryIndex) => {
   const retryBtn = document.createElement("button");
   retryBtn.type = "button";
   retryBtn.className = "msg-action-btn msg-retry-btn";
-  retryBtn.textContent = "Retry";
+  retryBtn.setAttribute("aria-label", "Retry answer");
+  retryBtn.setAttribute("title", "Retry");
+  retryBtn.innerHTML = RETRY_ICON_SVG;
   retryBtn.addEventListener("click", () => {
     const priorUser = findPrecedingUserTurn(getHistoryIndex());
     if (!priorUser) { statusEl.textContent = "No prior question found to retry."; return; }
@@ -449,7 +453,9 @@ const buildAssistantActionsBar = (content, getHistoryIndex) => {
   const shareTurnBtn = document.createElement("button");
   shareTurnBtn.type = "button";
   shareTurnBtn.className = "msg-action-btn msg-share-btn";
-  shareTurnBtn.textContent = "Share";
+  shareTurnBtn.setAttribute("aria-label", "Share answer and question");
+  shareTurnBtn.setAttribute("title", "Share");
+  shareTurnBtn.innerHTML = SHARE_ICON_SVG;
   shareTurnBtn.addEventListener("click", async () => {
     const priorUser = findPrecedingUserTurn(getHistoryIndex());
     await shareSingleExchange(priorUser, content);
