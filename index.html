@@ -209,8 +209,22 @@
         <div id="menu-popover" class="menu-popover" hidden>
           <button id="back-to-intro-btn" class="menu-item" type="button"><span>View intro</span><span aria-hidden="true">↺</span></button>
           <button id="new-chat-btn" class="menu-item" type="button"><span>Start a new chat</span><span aria-hidden="true">+</span></button>
-          <button id="export-md-btn" class="menu-item" type="button"><span>Export Markdown</span><span aria-hidden="true">↓</span></button>
-          <button id="copy-json-btn" class="menu-item" type="button"><span>Copy JSON</span><span aria-hidden="true">{}</span></button>
+          <div class="export-wrap">
+            <button id="export-btn" class="menu-item" type="button" aria-expanded="false" aria-controls="export-submenu">
+              <span>Export</span>
+              <span aria-hidden="true">↓</span>
+            </button>
+            <div id="export-submenu" class="export-submenu" hidden>
+              <button id="export-pdf-btn" class="menu-item export-subitem" type="button">
+                <span>Export as PDF</span>
+                <span aria-hidden="true">⎙</span>
+              </button>
+              <button id="export-txt-btn" class="menu-item export-subitem" type="button">
+                <span>Export as Text</span>
+                <span aria-hidden="true">TXT</span>
+              </button>
+            </div>
+          </div>
           <button id="theme-toggle" class="menu-item lg-menu-toggle" type="button" role="switch" aria-checked="false">
             <span id="theme-label">Dark mode</span>
             <span class="lg-switch-track lg-switch-sm" aria-hidden="true">
@@ -285,7 +299,6 @@
   </div>
 
   <script>
-    // Immediate reveal fallback so #intro-view is never blank even before module scripts run
     (() => {
       const intro = document.getElementById("intro-view");
       const chat = document.getElementById("chat-shell");
