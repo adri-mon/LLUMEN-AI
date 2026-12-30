@@ -2,33 +2,1548 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-  <meta
-    http-equiv="Content-Security-Policy"
-    content="
-      default-src 'self';
-      script-src 'self' https://cdn.jsdelivr.net https://unpkg.com;
-      style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com;
-      font-src 'self' https://fonts.gstatic.com;
-      img-src 'self' data: blob: https://*.tile.openstreetmap.org https://unpkg.com;
-      connect-src 'self' https://llumen-ai.onrender.com https://*.tile.openstreetmap.org;
-      object-src 'none';
-      base-uri 'self';
-      form-action 'self';
-    "
-  />
-  <title>LLUMEN AI</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+  <title>LLUMEN AI — Interactive Preview</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="stylesheet" href="./styles.css?v=9" />
+  <style>
+    /* =========================================================
+       Monochrome Liquid Glass Tokens: Black, White, and Grey
+       3 Fonts Only: Montserrat (display), Inter (body), monospace
+       ========================================================= */
+    :root {
+      --bg: #ffffff;
+      --surface: #f4f4f5;
+      --text: #09090b;
+      --muted: #52525b;
+      --border: #d4d4d8;
+      --accent: #09090b;
+      --accent-hover: #27272a;
+      --accent-text: #ffffff;
+      --font-display: "Montserrat", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --shadow-subtle: 0 12px 32px rgba(0, 0, 0, 0.08);
+
+      /* Liquid Glass — Light Mode */
+      --lg-blur: blur(18px) saturate(180%);
+      --lg-bg: linear-gradient(
+        155deg,
+        rgba(255, 255, 255, 0.92) 0%,
+        rgba(236, 238, 243, 0.6) 52%,
+        rgba(255, 255, 255, 0.8) 100%
+      );
+      --lg-bg-hover: linear-gradient(
+        155deg,
+        rgba(255, 255, 255, 0.98) 0%,
+        rgba(228, 230, 236, 0.74) 52%,
+        rgba(255, 255, 255, 0.9) 100%
+      );
+      --lg-border: rgba(9, 9, 11, 0.14);
+      --lg-border-hover: rgba(9, 9, 11, 0.28);
+      --lg-shadow:
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+        inset 0 -1.5px 2px rgba(9, 9, 11, 0.08),
+        inset 1px 0 1px rgba(255, 255, 255, 0.7),
+        0 4px 14px rgba(9, 9, 11, 0.08),
+        0 1px 2px rgba(9, 9, 11, 0.05);
+      --lg-shadow-hover:
+        inset 0 1.5px 1.5px rgba(255, 255, 255, 1),
+        inset 0 -1.5px 2px rgba(9, 9, 11, 0.11),
+        inset 1px 0 1px rgba(255, 255, 255, 0.85),
+        0 8px 22px rgba(9, 9, 11, 0.12),
+        0 2px 4px rgba(9, 9, 11, 0.06);
+      --lg-sheen: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.8) 0%,
+        rgba(255, 255, 255, 0.14) 48%,
+        rgba(255, 255, 255, 0) 56%
+      );
+
+      /* Liquid Glass Strong / Primary — Light Mode (Smoked Obsidian Glass) */
+      --lg-strong-bg: linear-gradient(
+        155deg,
+        rgba(42, 42, 48, 0.9) 0%,
+        rgba(9, 9, 11, 0.82) 54%,
+        rgba(28, 28, 34, 0.9) 100%
+      );
+      --lg-strong-bg-hover: linear-gradient(
+        155deg,
+        rgba(56, 56, 64, 0.95) 0%,
+        rgba(18, 18, 22, 0.9) 54%,
+        rgba(38, 38, 44, 0.95) 100%
+      );
+      --lg-strong-text: #ffffff;
+      --lg-strong-border: rgba(255, 255, 255, 0.22);
+      --lg-strong-shadow:
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.34),
+        inset 0 -1.5px 2px rgba(0, 0, 0, 0.45),
+        0 8px 22px rgba(9, 9, 11, 0.22),
+        0 2px 4px rgba(9, 9, 11, 0.14);
+      --lg-strong-sheen: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.28) 0%,
+        rgba(255, 255, 255, 0.04) 48%,
+        rgba(255, 255, 255, 0) 56%
+      );
+
+      /* Liquid Glass Toggle Track & Thumb — Light Mode */
+      --lg-track-bg: linear-gradient(
+        180deg,
+        rgba(218, 220, 228, 0.62) 0%,
+        rgba(244, 244, 248, 0.84) 100%
+      );
+      --lg-track-border: rgba(9, 9, 11, 0.15);
+      --lg-track-shadow:
+        inset 0 2px 5px rgba(9, 9, 11, 0.12),
+        inset 0 -1px 1px rgba(255, 255, 255, 0.9),
+        0 2px 8px rgba(9, 9, 11, 0.06);
+      --lg-thumb-bg: linear-gradient(
+        150deg,
+        rgba(255, 255, 255, 0.98) 0%,
+        rgba(235, 237, 242, 0.88) 65%,
+        rgba(255, 255, 255, 0.96) 100%
+      );
+      --lg-thumb-border: rgba(9, 9, 11, 0.12);
+      --lg-thumb-shadow:
+        inset 0 1.5px 1.5px rgba(255, 255, 255, 1),
+        inset 0 -1.5px 2px rgba(9, 9, 11, 0.1),
+        0 3px 10px rgba(9, 9, 11, 0.18);
+
+      --lg-popover-bg: rgba(255, 255, 255, 0.8);
+      --lg-spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --lg-bounce: cubic-bezier(0.34, 1.45, 0.64, 1);
+    }
+
+    html.dark-mode {
+      --bg: #09090b;
+      --surface: #141417;
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --border: #27272a;
+      --accent: #f4f4f5;
+      --accent-hover: #d4d4d8;
+      --accent-text: #09090b;
+      --shadow-subtle: 0 14px 36px rgba(0, 0, 0, 0.5);
+
+      /* Liquid Glass — Dark Mode */
+      --lg-bg: linear-gradient(
+        155deg,
+        rgba(255, 255, 255, 0.16) 0%,
+        rgba(255, 255, 255, 0.05) 52%,
+        rgba(255, 255, 255, 0.11) 100%
+      );
+      --lg-bg-hover: linear-gradient(
+        155deg,
+        rgba(255, 255, 255, 0.24) 0%,
+        rgba(255, 255, 255, 0.09) 52%,
+        rgba(255, 255, 255, 0.17) 100%
+      );
+      --lg-border: rgba(255, 255, 255, 0.2);
+      --lg-border-hover: rgba(255, 255, 255, 0.38);
+      --lg-shadow:
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.32),
+        inset 0 -1.5px 2px rgba(0, 0, 0, 0.55),
+        inset 1px 0 1px rgba(255, 255, 255, 0.14),
+        0 6px 18px rgba(0, 0, 0, 0.45),
+        0 1px 3px rgba(0, 0, 0, 0.35);
+      --lg-shadow-hover:
+        inset 0 1.5px 1.5px rgba(255, 255, 255, 0.44),
+        inset 0 -1.5px 2px rgba(0, 0, 0, 0.6),
+        inset 1px 0 1px rgba(255, 255, 255, 0.2),
+        0 10px 26px rgba(0, 0, 0, 0.58),
+        0 0 14px rgba(255, 255, 255, 0.08);
+      --lg-sheen: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.22) 0%,
+        rgba(255, 255, 255, 0.04) 48%,
+        rgba(255, 255, 255, 0) 56%
+      );
+
+      /* Liquid Glass Strong / Primary — Dark Mode (Frosted Crystal Glass) */
+      --lg-strong-bg: linear-gradient(
+        155deg,
+        rgba(255, 255, 255, 0.92) 0%,
+        rgba(220, 222, 230, 0.76) 54%,
+        rgba(255, 255, 255, 0.88) 100%
+      );
+      --lg-strong-bg-hover: linear-gradient(
+        155deg,
+        rgba(255, 255, 255, 0.98) 0%,
+        rgba(234, 236, 244, 0.86) 54%,
+        rgba(255, 255, 255, 0.94) 100%
+      );
+      --lg-strong-text: #09090b;
+      --lg-strong-border: rgba(255, 255, 255, 0.65);
+      --lg-strong-shadow:
+        inset 0 1.5px 1.5px rgba(255, 255, 255, 1),
+        inset 0 -1.5px 2px rgba(9, 9, 11, 0.18),
+        0 8px 24px rgba(0, 0, 0, 0.55),
+        0 0 18px rgba(255, 255, 255, 0.16);
+      --lg-strong-sheen: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.65) 0%,
+        rgba(255, 255, 255, 0.12) 48%,
+        rgba(255, 255, 255, 0) 56%
+      );
+
+      /* Liquid Glass Toggle Track & Thumb — Dark Mode */
+      --lg-track-bg: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.08) 0%,
+        rgba(255, 255, 255, 0.18) 100%
+      );
+      --lg-track-border: rgba(255, 255, 255, 0.28);
+      --lg-track-shadow:
+        inset 0 2px 6px rgba(0, 0, 0, 0.65),
+        inset 0 -1px 1px rgba(255, 255, 255, 0.24),
+        0 4px 16px rgba(0, 0, 0, 0.45);
+      --lg-thumb-bg: linear-gradient(
+        150deg,
+        rgba(255, 255, 255, 0.34) 0%,
+        rgba(255, 255, 255, 0.14) 65%,
+        rgba(255, 255, 255, 0.26) 100%
+      );
+      --lg-thumb-border: rgba(255, 255, 255, 0.48);
+      --lg-thumb-shadow:
+        inset 0 1.5px 1.5px rgba(255, 255, 255, 0.65),
+        inset 0 -1.5px 2px rgba(0, 0, 0, 0.45),
+        0 3px 12px rgba(0, 0, 0, 0.55),
+        0 0 10px rgba(255, 255, 255, 0.16);
+
+      --lg-popover-bg: rgba(18, 18, 22, 0.76);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    html,
+    body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+      -webkit-font-smoothing: antialiased;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    :where(button, input, textarea, label, a):focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* =========================================================
+       Universal Monochrome Liquid Glass Surface for All Buttons
+       ========================================================= */
+    button,
+    .attach-label,
+    .mock-map-foot a,
+    .map-card-footer a {
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+      -webkit-tap-highlight-color: transparent;
+      background: var(--lg-bg);
+      color: var(--text);
+      border: 1px solid var(--lg-border);
+      box-shadow: var(--lg-shadow);
+      backdrop-filter: var(--lg-blur);
+      -webkit-backdrop-filter: var(--lg-blur);
+      transition:
+        background 0.22s var(--lg-spring),
+        border-color 0.22s var(--lg-spring),
+        box-shadow 0.24s var(--lg-spring),
+        color 0.2s ease,
+        transform 0.2s var(--lg-spring);
+    }
+
+    button::before,
+    .attach-label::before,
+    .mock-map-foot a::before,
+    .map-card-footer a::before {
+      content: "";
+      position: absolute;
+      inset: 1px 1px auto 1px;
+      height: 52%;
+      border-radius: inherit;
+      background: var(--lg-sheen);
+      pointer-events: none;
+      z-index: -1;
+      transition: opacity 0.22s ease;
+    }
+
+    button:hover,
+    .attach-label:hover,
+    .mock-map-foot a:hover,
+    .map-card-footer a:hover {
+      background: var(--lg-bg-hover);
+      border-color: var(--lg-border-hover);
+      box-shadow: var(--lg-shadow-hover);
+      transform: translateY(-1px);
+    }
+
+    button:active,
+    .attach-label:active,
+    .mock-map-foot a:active,
+    .map-card-footer a:active {
+      transform: scale(0.95);
+    }
+
+    /* =========================================================
+       Toggleable Sliding Liquid Glass Dark / Light Mode Switch
+       ========================================================= */
+    .lg-toggle-btn {
+      width: auto !important;
+      height: auto !important;
+      padding: 0 !important;
+      border: none !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border-radius: 999px !important;
+      overflow: visible !important;
+      display: inline-flex !important;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .lg-toggle-btn::before {
+      display: none !important;
+    }
+
+    .lg-toggle-btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .lg-toggle-btn:active {
+      transform: scale(0.95);
+    }
+
+    .lg-switch-track {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      width: 64px;
+      height: 34px;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--lg-track-bg);
+      border: 1px solid var(--lg-track-border);
+      box-shadow: var(--lg-track-shadow);
+      backdrop-filter: var(--lg-blur);
+      -webkit-backdrop-filter: var(--lg-blur);
+      overflow: hidden;
+      isolation: isolate;
+      transition:
+        background 0.28s var(--lg-spring),
+        border-color 0.28s var(--lg-spring),
+        box-shadow 0.28s var(--lg-spring);
+    }
+
+    .lg-switch-track::before {
+      content: "";
+      position: absolute;
+      inset: 1px 2px auto 2px;
+      height: 46%;
+      border-radius: 999px;
+      background: var(--lg-sheen);
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    .lg-toggle-btn:hover .lg-switch-track,
+    .lg-menu-toggle:hover .lg-switch-track {
+      border-color: var(--lg-border-hover);
+      box-shadow:
+        var(--lg-track-shadow),
+        0 0 14px rgba(128, 128, 136, 0.22);
+    }
+
+    .lg-switch-thumb {
+      position: relative;
+      z-index: 1;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 0.78rem;
+      line-height: 1;
+      background: var(--lg-thumb-bg);
+      border: 1px solid var(--lg-thumb-border);
+      box-shadow: var(--lg-thumb-shadow);
+      backdrop-filter: blur(14px) saturate(180%);
+      -webkit-backdrop-filter: blur(14px) saturate(180%);
+      transform: translateX(0);
+      transition:
+        transform 0.36s var(--lg-bounce),
+        width 0.18s var(--lg-spring),
+        background 0.25s ease,
+        border-color 0.25s ease,
+        box-shadow 0.25s ease;
+    }
+
+    html.dark-mode .lg-switch-thumb {
+      transform: translateX(30px);
+    }
+
+    .lg-toggle-btn:active .lg-switch-thumb,
+    .lg-menu-toggle:active .lg-switch-thumb {
+      width: 30px;
+    }
+
+    html.dark-mode .lg-toggle-btn:active .lg-switch-thumb,
+    html.dark-mode .lg-menu-toggle:active .lg-switch-thumb {
+      transform: translateX(26px);
+    }
+
+    /* Compact Liquid Glass Switch inside Chat Menu Popover */
+    .lg-switch-track.lg-switch-sm {
+      width: 52px;
+      height: 28px;
+      padding: 2.5px;
+      flex-shrink: 0;
+    }
+
+    .lg-switch-track.lg-switch-sm .lg-switch-thumb {
+      width: 21px;
+      height: 21px;
+      font-size: 0.68rem;
+    }
+
+    html.dark-mode .lg-switch-track.lg-switch-sm .lg-switch-thumb {
+      transform: translateX(24px);
+    }
+
+    .lg-menu-toggle:active .lg-switch-track.lg-switch-sm .lg-switch-thumb {
+      width: 25px;
+    }
+
+    html.dark-mode .lg-menu-toggle:active .lg-switch-track.lg-switch-sm .lg-switch-thumb {
+      transform: translateX(20px);
+    }
+
+    /* =========================================================
+       Layout Tracks & Typography
+       ========================================================= */
+    .container {
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+      padding-inline: 24px;
+    }
+
+    .grid-12 {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 28px;
+      align-items: start;
+    }
+
+    .col-span-4 { grid-column: span 4; }
+    .col-span-5 { grid-column: span 6; }
+    .col-span-6 { grid-column: span 6; }
+    .col-span-8 { grid-column: span 8; }
+    .col-span-10,
+    .col-start-2,
+    .col-start-3 {
+      grid-column: 1 / -1;
+    }
+    .col-start-7 {
+      grid-column: span 6;
+    }
+
+    .eyebrow {
+      margin: 0 0 10px;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 500;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .display-xl {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(2.15rem, 4.6vw, 3.5rem);
+      font-weight: 700;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      max-width: 18ch;
+    }
+
+    .heading-xl {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(1.85rem, 3.4vw, 2.5rem);
+      font-weight: 600;
+      line-height: 1.14;
+      letter-spacing: -0.025em;
+    }
+
+    .heading-lg {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(1.4rem, 2.4vw, 1.85rem);
+      font-weight: 600;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+
+    .heading-md {
+      margin: 8px 0 10px;
+      font-family: var(--font-display);
+      font-size: 1.3rem;
+      font-weight: 600;
+      line-height: 1.28;
+    }
+
+    .lead {
+      margin: 0;
+      max-width: 58ch;
+      font-size: 1.04rem;
+      line-height: 1.62;
+      color: var(--muted);
+    }
+
+    .body-muted {
+      margin: 0;
+      font-size: 0.96rem;
+      line-height: 1.65;
+      color: var(--muted);
+    }
+
+    .mono-meta {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    .hairline-top {
+      border-top: 1px solid var(--border);
+    }
+
+    /* Always 100% visible on load — NEVER hidden at opacity: 0 */
+    .reveal-item {
+      opacity: 1;
+      transform: none;
+    }
+
+    /* =========================================================
+       VIEW 1: Intro Navigation & Procedural Wave Hero
+       ========================================================= */
+    .intro-view[hidden],
+    .shell[hidden] {
+      display: none !important;
+    }
+
+    .intro-nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: color-mix(in srgb, var(--bg) 78%, transparent);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand-mini {
+      font-family: var(--font-display);
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+      user-select: none;
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nav-link-btn {
+      height: 36px;
+      padding: 0 16px;
+      border-radius: 999px;
+      font-family: var(--font-body);
+      font-size: 0.84rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .nav-link-btn:hover {
+      background: var(--lg-strong-bg);
+      border-color: var(--lg-strong-border);
+      color: var(--lg-strong-text);
+      box-shadow: var(--lg-strong-shadow);
+    }
+
+    .intro-hero {
+      position: relative;
+      min-height: calc(100dvh - 64px);
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .hero-webgl {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+      opacity: 0.55;
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 2;
+      padding-block: 72px;
+    }
+
+    .hero-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 20px;
+    }
+
+    .hero-prompt {
+      margin-top: 6px;
+      width: 100%;
+      max-width: 640px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 6px 6px 18px;
+      border-radius: 999px;
+      border: 1px solid var(--lg-border);
+      background: var(--lg-popover-bg);
+      backdrop-filter: var(--lg-blur);
+      -webkit-backdrop-filter: var(--lg-blur);
+      box-shadow: var(--lg-shadow);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .hero-prompt:focus-within {
+      border-color: var(--lg-border-hover);
+      box-shadow: var(--lg-shadow-hover);
+    }
+
+    .hero-prompt input {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 40px;
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 0.95rem;
+    }
+
+    .hero-prompt input:focus { outline: none; }
+
+    .btn-primary {
+      height: 42px;
+      padding: 0 24px;
+      border-radius: 999px;
+      background: var(--lg-strong-bg);
+      border: 1px solid var(--lg-strong-border);
+      color: var(--lg-strong-text);
+      box-shadow: var(--lg-strong-shadow);
+      font-family: var(--font-body);
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    .btn-primary::before {
+      background: var(--lg-strong-sheen);
+    }
+
+    .btn-primary:hover {
+      background: var(--lg-strong-bg-hover);
+      border-color: var(--lg-strong-border);
+      color: var(--lg-strong-text);
+      box-shadow: var(--lg-strong-shadow);
+    }
+
+    .btn-lg {
+      height: 48px;
+      padding: 0 30px;
+      font-size: 0.96rem;
+    }
+
+    .starter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    .text-chip {
+      height: 34px;
+      padding: 0 15px;
+      border-radius: 999px;
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    /* =========================================================
+       Intro Sections, Tabs, Map Card & Marquee
+       ========================================================= */
+    .intro-section {
+      padding-block: 80px;
+    }
+
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .tab-btn {
+      height: 36px;
+      padding: 0 16px;
+      border-radius: 999px;
+      color: var(--muted);
+      font-family: var(--font-body);
+      font-size: 0.84rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .tab-btn:hover { color: var(--text); }
+
+    .tab-btn.is-active {
+      background: var(--lg-strong-bg);
+      border-color: var(--lg-strong-border);
+      color: var(--lg-strong-text);
+      box-shadow: var(--lg-strong-shadow);
+      font-weight: 600;
+    }
+
+    .tab-btn.is-active::before {
+      background: var(--lg-strong-sheen);
+    }
+
+    .tab-btn.is-active:hover {
+      background: var(--lg-strong-bg-hover);
+      color: var(--lg-strong-text);
+    }
+
+    .showcase-panel {
+      max-width: 600px;
+    }
+
+    .steps-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .step-list {
+      list-style: none;
+      margin: 12px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .step-item {
+      display: flex;
+      gap: 18px;
+      padding: 18px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .step-index {
+      color: var(--text);
+      padding-top: 3px;
+      flex-shrink: 0;
+    }
+
+    .step-item h3 {
+      margin: 0 0 4px;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+
+    .step-item p {
+      margin: 0;
+      font-size: 0.9rem;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    .preview-col {
+      display: flex;
+      align-items: center;
+    }
+
+    .mock-chat {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .mock-user {
+      align-self: flex-end;
+      max-width: 86%;
+      padding: 12px 16px;
+      border-radius: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.92rem;
+    }
+
+    .mock-assistant {
+      font-size: 0.94rem;
+      line-height: 1.6;
+      color: var(--text);
+    }
+
+    .mock-map {
+      width: 100%;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .mock-map-head {
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-size: 0.84rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .mock-map-svg-wrap {
+      width: 100%;
+      height: 170px;
+      background: var(--bg);
+      display: block;
+    }
+
+    .mock-map-svg-wrap svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .mock-map-foot {
+      padding: 10px 14px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      border-top: 1px solid var(--border);
+    }
+
+    .mock-map-foot a,
+    .map-card-footer a {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 500;
+      text-decoration: none;
+    }
+
+    .principle {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .principle h3 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1.08rem;
+      font-weight: 600;
+    }
+
+    .principle p {
+      margin: 0;
+      font-size: 0.92rem;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+
+    .intro-marquee {
+      overflow: hidden;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 0;
+    }
+
+    .intro-marquee-track {
+      display: flex;
+      width: max-content;
+      animation: marquee 28s linear infinite;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .intro-marquee-track span {
+      padding-right: 12px;
+    }
+
+    @keyframes marquee {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+
+    .intro-launch {
+      padding-block: 96px;
+      text-align: center;
+    }
+
+    .launch-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+
+    /* =========================================================
+       VIEW 2: Viewport-Locked Chat Workspace (#chat-shell)
+       ========================================================= */
+    html.chat-open,
+    html.chat-open body,
+    html:has(#chat-shell:not([hidden])),
+    html:has(#chat-shell:not([hidden])) body {
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    .shell {
+      position: fixed;
+      top: var(--vv-top, 0px);
+      left: 0;
+      right: 0;
+      width: 100%;
+      max-width: 1040px;
+      height: var(--vv-height, 100dvh);
+      margin: 0 auto;
+      padding:
+        calc(12px + env(safe-area-inset-top, 0px))
+        16px
+        calc(14px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    .action-bar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 38px;
+      padding: 0 4px;
+      position: relative;
+      z-index: 30;
+    }
+
+    .chat-stage {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .top-strip {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      pointer-events: none;
+      z-index: 2;
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      visibility: visible;
+      transition:
+        opacity 0.34s var(--lg-spring),
+        transform 0.34s var(--lg-spring),
+        visibility 0.34s ease;
+    }
+
+    .shell.has-activity .top-strip,
+    .top-strip.is-hidden {
+      opacity: 0;
+      transform: translateY(-14px) scale(0.95);
+      visibility: hidden;
+    }
+
+    .top-strip.is-sand-animating {
+      opacity: 0 !important;
+      visibility: hidden !important;
+      transition: none !important;
+    }
+
+    .brand-sand-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 6;
+      display: block;
+    }
+
+    .brand {
+      text-align: center;
+      user-select: none;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(1.55rem, 4.2vw, 2.25rem);
+      font-weight: 600;
+      letter-spacing: 0.36em;
+      padding-left: 0.36em;
+      text-transform: uppercase;
+      text-align: center;
+    }
+
+    .brand p {
+      margin: 22px 0 0;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.22em;
+      color: var(--muted);
+      text-transform: uppercase;
+      text-align: center;
+    }
+
+    .composer-dock {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      position: relative;
+      z-index: 20;
+      background: var(--bg);
+    }
+
+    .menu-wrap { position: relative; z-index: 20; }
+
+    #menu-toggle,
+    .action-btn {
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border-radius: 12px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .action-btn[hidden] { display: none; }
+
+    .menu-popover {
+      position: absolute;
+      top: calc(100% + 10px);
+      left: 0;
+      width: 276px;
+      max-width: calc(100vw - 36px);
+      max-height: calc(var(--vv-height, 100dvh) - 88px);
+      overflow-y: auto;
+      padding: 8px;
+      border-radius: 18px;
+      border: 1px solid var(--lg-border);
+      background: var(--lg-popover-bg);
+      backdrop-filter: blur(24px) saturate(190%);
+      -webkit-backdrop-filter: blur(24px) saturate(190%);
+      box-shadow: var(--lg-shadow-hover);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .menu-popover[hidden] { display: none; }
+
+    .menu-item {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 12px;
+      font-family: var(--font-body);
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+    }
+
+    .menu-divider { height: 1px; background: var(--border); margin: 4px 6px; opacity: 0.7; }
+    .menu-section-label { padding: 4px 10px 2px; font-family: var(--font-mono); font-size: 0.68rem; text-transform: uppercase; color: var(--muted); }
+    .history-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; padding: 2px; }
+    .history-empty { padding: 8px 10px; font-size: 0.8rem; color: var(--muted); }
+    .history-row { display: flex; align-items: center; gap: 6px; border-radius: 10px; }
+
+    .history-open-btn {
+      flex: 1;
+      min-width: 0;
+      padding: 7px 10px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      text-align: left;
+      cursor: pointer;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .history-row.active .history-open-btn {
+      background: var(--lg-strong-bg);
+      border-color: var(--lg-strong-border);
+      color: var(--lg-strong-text);
+      box-shadow: var(--lg-strong-shadow);
+    }
+
+    .history-row.active .history-open-btn::before {
+      background: var(--lg-strong-sheen);
+    }
+
+    .history-del-btn {
+      width: 28px;
+      height: 28px;
+      flex-shrink: 0;
+      border-radius: 8px;
+      color: var(--muted);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      padding: 0;
+    }
+
+    .history-del-btn:hover { color: var(--text); }
+
+    .messages {
+      flex: 1 1 auto;
+      min-height: 0;
+      height: 100%;
+      overflow-y: auto;
+      overflow-x: hidden;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding: 8px 6px 14px;
+      scrollbar-gutter: stable;
+    }
+
+    .row { display: flex; flex-direction: column; gap: 6px; max-width: min(82%, 820px); }
+    .row.user { align-self: flex-end; align-items: flex-end; }
+    .row.assistant { align-self: flex-start; align-items: flex-start; width: 100%; max-width: 100%; }
+
+    .msg-image { max-width: 240px; max-height: 180px; border-radius: 12px; border: 1px solid var(--border); object-fit: cover; }
+    .msg-text { font-size: 0.95rem; line-height: 1.62; overflow-wrap: anywhere; word-break: break-word; max-width: 100%; }
+    .row.user .msg-text { white-space: pre-wrap; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px; }
+
+    .map-card { width: 100%; max-width: 440px; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface); margin-top: 4px; }
+    .map-card-header { padding: 8px 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
+    .map-card-title { font-size: 0.86rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .map-card-coords { font-size: 0.72rem; color: var(--muted); font-family: var(--font-mono); }
+    .map-card-footer { padding: 8px 12px; border-top: 1px solid var(--border); font-size: 0.8rem; }
+
+    .thinking-wrap { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 560px; overflow: hidden; }
+    .thinking-label { font-size: 0.82rem; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+    .thinking-dots::after { content: ""; animation: dots 1.2s steps(4, end) infinite; }
+    @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+    .skeleton-stack { display: flex; flex-direction: column; gap: 8px; }
+    .skeleton-line { height: 11px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); animation: pulse 1.2s ease-in-out infinite; }
+    .skeleton-line.w-92 { width: 92%; }
+    .skeleton-line.w-78 { width: 78%; }
+    .skeleton-line.w-54 { width: 54%; }
+    @keyframes pulse { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+
+    .msg-text p { margin: 0 0 10px; }
+    .msg-text p:last-child { margin-bottom: 0; }
+    .msg-text ul { margin: 6px 0 10px; padding-left: 20px; }
+    .msg-text li { margin: 4px 0; }
+    .msg-text a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+    .msg-text code.inline-code { font-family: var(--font-mono); font-size: 0.85em; background: var(--surface); padding: 2px 6px; border-radius: 5px; border: 1px solid var(--border); }
+    .code-block { margin: 10px 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
+    .code-header { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--border); font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); }
+    .code-copy-btn { border-radius: 999px; padding: 4px 10px; font-size: 0.72rem; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+    .code-copy-btn.copied { background: var(--lg-strong-bg); border-color: var(--lg-strong-border); color: var(--lg-strong-text); }
+    .code-block pre { margin: 0; padding: 12px 14px; overflow-x: auto; font-family: var(--font-mono); font-size: 0.84rem; line-height: 1.55; }
+
+    .copy-mini {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      color: var(--muted);
+      border-radius: 10px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+    .copy-mini:hover { color: var(--text); }
+    .copy-mini.copied {
+      background: var(--lg-strong-bg);
+      border-color: var(--lg-strong-border);
+      color: var(--lg-strong-text);
+      box-shadow: var(--lg-strong-shadow);
+    }
+
+    .deck {
+      border: 1px solid var(--lg-border);
+      border-radius: 22px;
+      padding: 12px 14px;
+      background: var(--lg-popover-bg);
+      backdrop-filter: var(--lg-blur);
+      -webkit-backdrop-filter: var(--lg-blur);
+      box-shadow: var(--lg-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .attachment-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+    .attachment-bar[hidden] { display: none; }
+    .attachment-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 8px 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--lg-border);
+      background: var(--lg-bg);
+      backdrop-filter: var(--lg-blur);
+      -webkit-backdrop-filter: var(--lg-blur);
+      box-shadow: var(--lg-shadow);
+      font-size: 0.8rem;
+    }
+    .attachment-thumb { width: 20px; height: 20px; border-radius: 4px; object-fit: cover; }
+    .attachment-kind { font-family: var(--font-mono); font-size: 0.66rem; color: var(--muted); text-transform: uppercase; }
+    .attachment-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+    .attachment-remove {
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.86rem;
+      line-height: 1;
+    }
+    .attachment-remove:hover { color: var(--text); }
+
+    /* =========================================================
+       Smooth Message Bar <-> Live Audio-Reactive ECG Morph Slot
+       ========================================================= */
+    .input-morph-slot {
+      position: relative;
+      width: 100%;
+      min-height: 48px;
+      border-radius: 15px;
+      overflow: hidden;
+      transition:
+        min-height 0.34s var(--lg-spring),
+        height 0.34s var(--lg-spring);
+    }
+
+    .input-morph-slot.is-recording {
+      min-height: 98px;
+    }
+
+    html.keyboard-open .input-morph-slot.is-recording {
+      min-height: 82px;
+    }
+
+    .input-morph-slot textarea {
+      display: block;
+      width: 100%;
+      min-height: 48px;
+      max-height: 160px;
+      overflow-y: auto;
+      resize: none;
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      background: color-mix(in srgb, var(--surface) 78%, transparent);
+      color: var(--text);
+      padding: 10px 14px;
+      font-family: var(--font-body);
+      font-size: 15px;
+      line-height: 1.45;
+      opacity: 1;
+      transform: scale(1);
+      filter: blur(0);
+      transition:
+        opacity 0.28s var(--lg-spring),
+        transform 0.32s var(--lg-spring),
+        filter 0.28s var(--lg-spring);
+    }
+
+    .input-morph-slot.is-recording textarea {
+      opacity: 0;
+      transform: scale(0.97);
+      filter: blur(4px);
+      pointer-events: none;
+    }
+
+    .voice-ecg-panel {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 8px 11px 9px;
+      border-radius: 15px;
+      border: 1px solid var(--lg-border);
+      background: var(--lg-bg);
+      backdrop-filter: var(--lg-blur);
+      -webkit-backdrop-filter: var(--lg-blur);
+      box-shadow: var(--lg-shadow);
+      overflow: hidden;
+      opacity: 0;
+      transform: scale(0.97);
+      filter: blur(4px);
+      pointer-events: none;
+      transition:
+        opacity 0.3s var(--lg-spring),
+        transform 0.34s var(--lg-spring),
+        filter 0.3s var(--lg-spring);
+    }
+
+    .input-morph-slot.is-recording .voice-ecg-panel {
+      opacity: 1;
+      transform: scale(1);
+      filter: blur(0);
+      pointer-events: auto;
+    }
+
+    .voice-ecg-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .voice-ecg-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .voice-ecg-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ef4444;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.75);
+      animation: ecg-dot-blink 1s ease-in-out infinite;
+    }
+
+    @keyframes ecg-dot-blink {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.82); }
+    }
+
+    .voice-ecg-metrics {
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+    }
+
+    .voice-ecg-canvas {
+      width: 100%;
+      flex: 1 1 auto;
+      min-height: 46px;
+      display: block;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--surface) 72%, transparent);
+      border: 1px solid var(--border);
+    }
+
+    .toolbar { display: flex; align-items: center; gap: 10px; }
+
+    .attach-label {
+      border-radius: 999px;
+      height: 38px;
+      padding: 0 16px;
+      font-size: 0.84rem;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      cursor: pointer;
+    }
+
+    .mic-btn {
+      margin-left: auto;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border-radius: 50%;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .mic-btn.listening {
+      background: var(--lg-strong-bg);
+      border-color: var(--lg-strong-border);
+      color: var(--lg-strong-text);
+      box-shadow: var(--lg-strong-shadow);
+    }
+
+    .mic-btn.listening::before {
+      background: var(--lg-strong-sheen);
+    }
+
+    .send-btn {
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border-radius: 50%;
+      background: var(--lg-strong-bg);
+      border: 1px solid var(--lg-strong-border);
+      color: var(--lg-strong-text);
+      box-shadow: var(--lg-strong-shadow);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .send-btn::before {
+      background: var(--lg-strong-sheen);
+    }
+
+    .send-btn:hover {
+      background: var(--lg-strong-bg-hover);
+      border-color: var(--lg-strong-border);
+      color: var(--lg-strong-text);
+      box-shadow: var(--lg-strong-shadow);
+    }
+
+    .status { font-size: 0.8rem; color: var(--muted); padding: 0 6px; }
+    .status:empty { display: none; }
+
+    @media (max-width: 900px) {
+      .grid-12 { grid-template-columns: 1fr; }
+      .col-span-4, .col-span-5, .col-span-6, .col-span-8, .col-span-10,
+      .col-start-2, .col-start-3, .col-start-7 {
+        grid-column: 1 / -1;
+      }
+      .intro-section { padding-block: 56px; }
+      .hero-prompt { flex-direction: column; align-items: stretch; border-radius: 22px; padding: 10px; }
+      .hero-prompt input { width: 100%; padding: 8px 6px; }
+    }
+
+    html.keyboard-open .shell {
+      padding-bottom: 10px;
+      gap: 8px;
+    }
+
+    html.keyboard-open .deck {
+      padding: 10px 12px;
+      gap: 8px;
+    }
+
+    html.keyboard-open .deck textarea {
+      min-height: 42px;
+      max-height: 96px;
+    }
+
+    @media (max-width: 640px) {
+      .shell {
+        padding:
+          calc(10px + env(safe-area-inset-top, 0px))
+          12px
+          calc(12px + env(safe-area-inset-bottom, 0px));
+      }
+      .row { max-width: 92%; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .intro-marquee-track { animation: none; }
+      .hero-webgl { display: none; }
+      button,
+      .attach-label,
+      .lg-switch-thumb,
+      .mock-map-foot a,
+      .map-card-footer a,
+      .top-strip {
+        transition: none !important;
+      }
+      .voice-ecg-dot {
+        animation: none !important;
+      }
+    }
+  </style>
 </head>
 <body>
-  <!-- Scrollable Intro -->
+  <!-- =========================================================
+       VIEW 1: SCROLLABLE INTRODUCTION PAGE (#intro-view)
+       100% visible immediately on initial load
+       ========================================================= -->
   <section id="intro-view" class="intro-view" aria-label="LLUMEN AI Introduction">
     <header class="intro-nav">
       <div class="container nav-inner">
@@ -36,9 +1551,10 @@
         <div class="nav-actions">
           <button
             id="intro-theme-toggle"
-            class="icon-btn lg-toggle-btn"
+            class="lg-toggle-btn"
             type="button"
             role="switch"
+            aria-checked="false"
             aria-label="Toggle dark and light mode"
             title="Toggle dark and light mode"
           >
@@ -53,18 +1569,18 @@
       </div>
     </header>
 
-    <!-- Act 1: WebGL Hero -->
+    <!-- Act 1: Procedural Wave Hero -->
     <div class="intro-hero">
       <canvas id="hero-webgl" class="hero-webgl" aria-hidden="true"></canvas>
-      <div class="container grid-12 hero-content" data-scroll-shift="0.12">
+      <div class="container grid-12 hero-content">
         <div class="col-span-10 col-start-2 hero-stack">
-          <p class="eyebrow reveal-item" data-reveal>FuzzyKernel · LLUMEN AI</p>
-          <h1 class="display-xl reveal-item" data-reveal>Ask anything. Grounded in seconds.</h1>
-          <p class="lead reveal-item" data-reveal>
+          <p class="eyebrow reveal-item">FuzzyKernel · LLUMEN AI</p>
+          <h1 class="display-xl reveal-item">Ask anything. Grounded in seconds.</h1>
+          <p class="lead reveal-item">
             Live RSS &amp; Wikipedia grounding, verified links, PDF &amp; image analysis, voice input, and embedded Leaflet maps in one quiet workspace.
           </p>
 
-          <form id="intro-prompt-form" class="hero-prompt reveal-item" data-reveal>
+          <form id="intro-prompt-form" class="hero-prompt reveal-item">
             <input
               id="intro-prompt-input"
               type="text"
@@ -74,8 +1590,8 @@
             <button type="submit" class="btn-primary">Ask</button>
           </form>
 
-          <div class="starter-row reveal-item" data-reveal>
-            <button type="button" class="text-chip" data-starter-prompt="Latest exam &amp; education updates in India">
+          <div class="starter-row reveal-item">
+            <button type="button" class="text-chip" data-starter-prompt="Latest exam & education updates in India">
               Latest updates
             </button>
             <button type="button" class="text-chip" data-starter-prompt="Where is Sister Nivedita University located?">
@@ -89,16 +1605,16 @@
       </div>
     </div>
 
-    <!-- Act 2: Pill Tabs + Open Showcase -->
+    <!-- Act 2: Capabilities + Interactive Liquid Glass Pill Tabs -->
     <div class="intro-section">
       <div class="container grid-12">
         <div class="col-span-4">
-          <p class="eyebrow reveal-item" data-reveal>Capabilities</p>
-          <h2 class="heading-lg reveal-item" data-reveal>Built for real answers, not filler.</h2>
+          <p class="eyebrow reveal-item">Capabilities</p>
+          <h2 class="heading-lg reveal-item">Built for real answers, not filler.</h2>
         </div>
 
         <div class="col-span-8">
-          <div class="tab-bar reveal-item" data-reveal role="tablist" aria-label="LLUMEN AI capabilities">
+          <div class="tab-bar reveal-item" role="tablist" aria-label="LLUMEN AI capabilities">
             <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="rss">
               Live News &amp; RSS
             </button>
@@ -116,7 +1632,7 @@
             </button>
           </div>
 
-          <div class="showcase-panel reveal-item" data-reveal data-scroll-shift="-0.04">
+          <div class="showcase-panel reveal-item">
             <span id="carousel-tag" class="mono-meta">01 / Live News &amp; RSS</span>
             <h3 id="carousel-title" class="heading-md">Current headlines without stale memory</h3>
             <p id="carousel-copy" class="body-muted">
@@ -127,56 +1643,75 @@
       </div>
     </div>
 
-    <!-- Act 3: 3-Step Split + Non-Interactive Leaflet Preview -->
+    <!-- Act 3: 3-Step Workflow + Offline-Safe Monochrome SVG Map Preview -->
     <div class="intro-section hairline-top">
       <div class="container grid-12">
         <div class="col-span-5 steps-col">
-          <p class="eyebrow reveal-item" data-reveal>Workflow</p>
-          <h2 class="heading-lg reveal-item" data-reveal>Three steps from prompt to proof.</h2>
+          <p class="eyebrow reveal-item">Workflow</p>
+          <h2 class="heading-lg reveal-item">Three steps from prompt to proof.</h2>
 
           <ol class="step-list">
-            <li class="step-item reveal-item" data-reveal>
+            <li class="step-item reveal-item">
               <span class="step-index mono-meta">01</span>
               <div>
                 <h3>Ask, speak, or attach</h3>
                 <p>Type a prompt, use voice input, or attach a PDF or image.</p>
               </div>
             </li>
-            <li class="step-item reveal-item" data-reveal>
+            <li class="step-item reveal-item">
               <span class="step-index mono-meta">02</span>
               <div>
                 <h3>Ground with live web &amp; geocoding</h3>
                 <p>Combines RSS and Wikipedia results with Nominatim or Geoapify coordinates.</p>
               </div>
             </li>
-            <li class="step-item reveal-item" data-reveal>
+            <li class="step-item reveal-item">
               <span class="step-index mono-meta">03</span>
               <div>
                 <h3>Read with links &amp; map cards</h3>
-                <p>Sanitized Markdown links and embedded Leaflet previews stay right in the thread.</p>
+                <p>Sanitized Markdown links and embedded map previews stay right in the thread.</p>
               </div>
             </li>
           </ol>
         </div>
 
-        <div class="col-span-6 col-start-7 preview-col" data-scroll-shift="0.06">
+        <div class="col-span-6 col-start-7 preview-col">
           <div class="mock-chat">
-            <div class="mock-user reveal-item" data-reveal>
+            <div class="mock-user reveal-item">
               Where is Sister Nivedita University located?
             </div>
-            <div class="mock-assistant reveal-item" data-reveal>
+            <div class="mock-assistant reveal-item">
               Located in Action Area I, New Town, Kolkata, West Bengal — with a verified map preview below.
             </div>
-            <div class="mock-map reveal-item" data-reveal>
+            <div class="mock-map reveal-item">
               <div class="mock-map-head">
                 <strong>Sister Nivedita University, New Town</strong>
                 <span class="mono-meta">22.5816, 88.4589</span>
               </div>
-              <div
-                id="intro-snu-map"
-                class="mock-map-leaflet"
-                aria-label="Map of Sister Nivedita University, New Town, Kolkata"
-              ></div>
+              <div class="mock-map-svg-wrap" aria-label="Stylized monochrome map of Sister Nivedita University, New Town, Kolkata">
+                <svg viewBox="0 0 420 170" xmlns="http://www.w3.org/2000/svg" role="img">
+                  <defs>
+                    <pattern id="snu-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+                      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="currentColor" stroke-opacity="0.08" stroke-width="1" />
+                    </pattern>
+                  </defs>
+                  <rect width="420" height="170" fill="url(#snu-grid)" />
+                  <!-- Stylized New Town avenues -->
+                  <path d="M 0 112 Q 110 92 210 88 T 420 62" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="5" />
+                  <path d="M 78 0 L 146 170" fill="none" stroke="currentColor" stroke-opacity="0.14" stroke-width="3" />
+                  <path d="M 262 0 L 214 170" fill="none" stroke="currentColor" stroke-opacity="0.16" stroke-width="3.5" />
+                  <path d="M 0 48 L 420 124" fill="none" stroke="currentColor" stroke-opacity="0.1" stroke-width="2" />
+                  <!-- Subtle campus blocks -->
+                  <rect x="176" y="64" width="68" height="36" rx="6" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-opacity="0.18" stroke-width="1" />
+                  <rect x="86" y="42" width="44" height="28" rx="4" fill="currentColor" fill-opacity="0.05" />
+                  <rect x="278" y="96" width="54" height="30" rx="4" fill="currentColor" fill-opacity="0.05" />
+                  <!-- Location pulse & pin -->
+                  <circle cx="210" cy="82" r="22" fill="currentColor" fill-opacity="0.08" />
+                  <circle cx="210" cy="82" r="11" fill="currentColor" fill-opacity="0.16" />
+                  <circle cx="210" cy="82" r="5" fill="currentColor" />
+                  <text x="210" y="118" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, monospace" font-size="10" letter-spacing="1.2" fill="currentColor" fill-opacity="0.72">SNU · ACTION AREA I</text>
+                </svg>
+              </div>
               <div class="mock-map-foot">
                 <a
                   href="https://www.openstreetmap.org/?mlat=22.5816&amp;mlon=88.4589#map=15/22.5816/88.4589"
@@ -190,20 +1725,20 @@
       </div>
     </div>
 
-    <!-- Act 4: Quiet 3-Column Principles -->
+    <!-- Act 4: 3-Column Principles -->
     <div class="intro-section hairline-top">
       <div class="container grid-12">
-        <div class="col-span-4 principle reveal-item" data-reveal>
+        <div class="col-span-4 principle reveal-item">
           <span class="mono-meta">01 · Resilience</span>
           <h3>Keyless Grounding</h3>
           <p>RSS, Jina Reader, Wikipedia, and Nominatim work without paid lock-in.</p>
         </div>
-        <div class="col-span-4 principle reveal-item" data-reveal>
+        <div class="col-span-4 principle reveal-item">
           <span class="mono-meta">02 · Security</span>
           <h3>CSP &amp; SRI Hardened</h3>
           <p>DOMPurify link sanitization, strict CSP headers, and SRI-pinned scripts.</p>
         </div>
-        <div class="col-span-4 principle reveal-item" data-reveal>
+        <div class="col-span-4 principle reveal-item">
           <span class="mono-meta">03 · Privacy</span>
           <h3>Session-Scoped</h3>
           <p>Tab chat history stays in sessionStorage and clears cleanly on exit.</p>
@@ -212,7 +1747,7 @@
     </div>
 
     <!-- Act 5: Thin Marquee + Launch Gate -->
-    <div class="intro-marquee reveal-item" data-reveal aria-hidden="true">
+    <div class="intro-marquee reveal-item" aria-hidden="true">
       <div class="intro-marquee-track mono-meta">
         <span>FastAPI · Render · OpenRouter · Google News RSS · Jina Reader · Wikipedia · Nominatim · Geoapify · Leaflet · FuzzyKernel ·</span>
         <span>FastAPI · Render · OpenRouter · Google News RSS · Jina Reader · Wikipedia · Nominatim · Geoapify · Leaflet · FuzzyKernel ·</span>
@@ -222,9 +1757,9 @@
     <div class="intro-launch">
       <div class="container grid-12">
         <div class="col-span-8 col-start-3 launch-stack">
-          <h2 class="heading-xl reveal-item" data-reveal>Ready to open the workspace?</h2>
-          <p class="body-muted reveal-item" data-reveal>Developed by Shumaisul Islam &amp; Adrish Mondal under FuzzyKernel.</p>
-          <div class="reveal-item" data-reveal>
+          <h2 class="heading-xl reveal-item">Ready to open the workspace?</h2>
+          <p class="body-muted reveal-item">Developed by Shumaisul Islam &amp; Adrish Mondal under FuzzyKernel.</p>
+          <div class="reveal-item">
             <button class="btn-primary btn-lg" type="button" data-open-chat>Launch LLUMEN AI Chat</button>
           </div>
         </div>
@@ -232,7 +1767,9 @@
     </div>
   </section>
 
-  <!-- Main Chat Workspace -->
+  <!-- =========================================================
+       VIEW 2: VIEWPORT-LOCKED CHAT WORKSPACE (#chat-shell)
+       ========================================================= -->
   <div id="chat-shell" class="shell" hidden>
     <div class="action-bar">
       <div class="menu-wrap">
@@ -260,7 +1797,7 @@
             <span>Start a new chat</span>
             <span aria-hidden="true">+</span>
           </button>
-          <button id="theme-toggle" class="menu-item lg-menu-toggle" type="button" role="switch">
+          <button id="theme-toggle" class="menu-item lg-menu-toggle" type="button" role="switch" aria-checked="false">
             <span id="theme-label">Dark mode</span>
             <span class="lg-switch-track lg-switch-sm" aria-hidden="true">
               <span class="lg-switch-thumb">
@@ -309,76 +1846,1640 @@
       <div id="status" class="status" role="status" aria-live="polite"></div>
 
       <form id="chat-form" class="deck">
-      <div id="attachment-bar" class="attachment-bar" hidden></div>
+        <div id="attachment-bar" class="attachment-bar" hidden></div>
 
-      <div id="input-morph-slot" class="input-morph-slot">
-        <textarea
-          id="prompt"
-          rows="1"
-          placeholder="Ask LLUMEN AI..."
-          aria-label="Message LLUMEN AI"
-        ></textarea>
+        <!-- Smooth morphing slot: Message Bar <-> Real Audio-Reactive ECG Monitor -->
+        <div id="input-morph-slot" class="input-morph-slot">
+          <textarea
+            id="prompt"
+            rows="1"
+            placeholder="Ask LLUMEN AI..."
+            aria-label="Message LLUMEN AI"
+          ></textarea>
 
-        <div id="voice-ecg-panel" class="voice-ecg-panel" aria-hidden="true" aria-live="off">
-          <div class="voice-ecg-head">
-            <span class="voice-ecg-live">
-              <span class="voice-ecg-dot" aria-hidden="true"></span>
-              <span id="voice-ecg-label" class="voice-ecg-title">LIVE VOICE MONITOR</span>
-            </span>
-            <span id="voice-ecg-metrics" class="voice-ecg-metrics">-60 dB · 00:00</span>
+          <div id="voice-ecg-panel" class="voice-ecg-panel" aria-hidden="true" aria-live="off">
+            <div class="voice-ecg-head">
+              <span class="voice-ecg-live">
+                <span class="voice-ecg-dot" aria-hidden="true"></span>
+                <span id="voice-ecg-label" class="voice-ecg-title">LIVE VOICE MONITOR</span>
+              </span>
+              <span id="voice-ecg-metrics" class="voice-ecg-metrics">-60 dB · 00:00</span>
+            </div>
+            <canvas
+              id="voice-ecg-canvas"
+              class="voice-ecg-canvas"
+              aria-label="Live audio-reactive heart-rate waveform monitor"
+            ></canvas>
           </div>
-          <canvas
-            id="voice-ecg-canvas"
-            class="voice-ecg-canvas"
-            aria-label="Live audio-reactive heart-rate waveform monitor"
-          ></canvas>
         </div>
-      </div>
 
-      <div class="toolbar">
-        <label class="attach-label" for="file-input">+ PDF / Image</label>
-        <input
-          id="file-input"
-          type="file"
-          accept=".pdf,image/png,image/jpeg,image/webp,image/gif"
-          hidden
-        />
+        <div class="toolbar">
+          <label class="attach-label" for="file-input">+ PDF / Image</label>
+          <input
+            id="file-input"
+            type="file"
+            accept=".pdf,image/png,image/jpeg,image/webp,image/gif"
+            hidden
+          />
 
-        <button
-          id="mic-btn"
-          class="mic-btn"
-          type="button"
-          aria-label="Voice input"
-          aria-pressed="false"
-          title="Voice input"
-        >
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="9" y="2" width="6" height="12" rx="3" />
-            <path d="M5 10v1a7 7 0 0 0 14 0v-1" />
-            <line x1="12" y1="18" x2="12" y2="22" />
-            <line x1="8" y1="22" x2="16" y2="22" />
-          </svg>
-        </button>
+          <button
+            id="mic-btn"
+            class="mic-btn"
+            type="button"
+            aria-label="Voice input"
+            aria-pressed="false"
+            title="Voice input"
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="12" rx="3" />
+              <path d="M5 10v1a7 7 0 0 0 14 0v-1" />
+              <line x1="12" y1="18" x2="12" y2="22" />
+              <line x1="8" y1="22" x2="16" y2="22" />
+            </svg>
+          </button>
 
-        <button id="send-btn" class="send-btn" type="submit" aria-label="Send" title="Send">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M21.4 3.2a1.2 1.2 0 0 1 1.4 1.4L17.9 20.6a1.2 1.2 0 0 1-2.2.2l-3.6-6.9-6.9-3.6a1.2 1.2 0 0 1 .2-2.2L21.4 3.2Z" fill="currentColor" />
-            <path d="M21.6 3.4 11.4 13.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-          </svg>
-        </button>
-      </div>
+          <button id="send-btn" class="send-btn" type="submit" aria-label="Send" title="Send">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M21.4 3.2a1.2 1.2 0 0 1 1.4 1.4L17.9 20.6a1.2 1.2 0 0 1-2.2.2l-3.6-6.9-6.9-3.6a1.2 1.2 0 0 1 .2-2.2L21.4 3.2Z" fill="currentColor" />
+              <path d="M21.6 3.4 11.4 13.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
       </form>
     </div>
   </div>
 
-  <script
-    src="https://cdn.jsdelivr.net/npm/marked@14.1.3/marked.min.js"
-    integrity="sha384-k8o8HikHweyzW55Wd3wl18ovJj6vHVYNQeQbeSM0fxx+0WiH4TcccOG9uz8Xd2JR"
-    crossorigin="anonymous"
-  ></script>
-  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.7/dist/purify.min.js"></script>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script type="module" src="./app.js"></script>
-  <script src="./chat-ui.js?v=9" defer></script>
+  <script>
+    /**
+     * LLUMEN AI — Self-Contained Interactive Preview Controller
+     */
+    (() => {
+      const root = document.documentElement;
+      const introView = document.getElementById("intro-view");
+      const chatShell = document.getElementById("chat-shell");
+      const chatStage = chatShell.querySelector(".chat-stage");
+      const heroBrand = document.getElementById("chat-hero-brand");
+      const brandTitle = heroBrand.querySelector("h1");
+      const brandSub = heroBrand.querySelector("p");
+      const messagesEl = document.getElementById("messages");
+      const promptEl = document.getElementById("prompt");
+      const chatForm = document.getElementById("chat-form");
+      const statusEl = document.getElementById("status");
+      const attachmentBar = document.getElementById("attachment-bar");
+      const fileInput = document.getElementById("file-input");
+      const micBtn = document.getElementById("mic-btn");
+      const shareBtn = document.getElementById("share-btn");
+      const menuToggle = document.getElementById("menu-toggle");
+      const menuPopover = document.getElementById("menu-popover");
+      const historyListEl = document.getElementById("history-list");
+
+      // =========================================================
+      // 1. DARK / LIGHT MODE SLIDING LIQUID GLASS SWITCHES
+      // =========================================================
+      const introThemeBtn = document.getElementById("intro-theme-toggle");
+      const introThemeIcon = document.getElementById("intro-theme-icon");
+      const chatThemeBtn = document.getElementById("theme-toggle");
+      const chatThemeIcon = document.getElementById("theme-icon");
+      const chatThemeLabel = document.getElementById("theme-label");
+
+      const applyTheme = (isDark) => {
+        root.classList.toggle("dark-mode", isDark);
+        const icon = isDark ? "☀️" : "🌙";
+        if (introThemeIcon) introThemeIcon.textContent = icon;
+        if (chatThemeIcon) chatThemeIcon.textContent = icon;
+        if (chatThemeLabel) chatThemeLabel.textContent = isDark ? "Light mode" : "Dark mode";
+        if (introThemeBtn) introThemeBtn.setAttribute("aria-checked", String(isDark));
+        if (chatThemeBtn) chatThemeBtn.setAttribute("aria-checked", String(isDark));
+        try {
+          localStorage.setItem("llumen_preview_theme", isDark ? "dark" : "light");
+        } catch (_) {}
+      };
+
+      const savedTheme = (() => {
+        try { return localStorage.getItem("llumen_preview_theme"); } catch (_) { return null; }
+      })();
+      applyTheme(savedTheme === "dark");
+
+      [introThemeBtn, chatThemeBtn].forEach((btn) => {
+        if (!btn) return;
+        btn.addEventListener("click", () => {
+          applyTheme(!root.classList.contains("dark-mode"));
+        });
+      });
+
+      // =========================================================
+      // 2. INTRO HERO MONOCHROME WAVE CANVAS & CAPABILITY TABS
+      // =========================================================
+      const heroCanvas = document.getElementById("hero-webgl");
+      let heroRafId = 0;
+
+      const startHeroWaves = () => {
+        if (!heroCanvas) return;
+        const ctx = heroCanvas.getContext("2d");
+        if (!ctx) return;
+
+        const resize = () => {
+          const rect = heroCanvas.getBoundingClientRect();
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          heroCanvas.width = Math.max(1, Math.round(rect.width * dpr));
+          heroCanvas.height = Math.max(1, Math.round(rect.height * dpr));
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        };
+        resize();
+        window.addEventListener("resize", resize);
+
+        const draw = (t) => {
+          if (!introView.hidden) {
+            const rect = heroCanvas.getBoundingClientRect();
+            const W = rect.width;
+            const H = rect.height;
+            const isDark = root.classList.contains("dark-mode");
+            ctx.clearRect(0, 0, W, H);
+
+            const time = t * 0.00045;
+            for (let layer = 0; layer < 4; layer++) {
+              ctx.beginPath();
+              const baseY = H * (0.34 + layer * 0.14);
+              const amp = 18 + layer * 8;
+              const freq = 0.0038 - layer * 0.0004;
+              for (let x = 0; x <= W; x += 14) {
+                const y =
+                  baseY +
+                  Math.sin(x * freq + time * (1 + layer * 0.35)) * amp +
+                  Math.cos(x * freq * 0.55 - time * 0.8) * (amp * 0.45);
+                if (x === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+              ctx.strokeStyle = isDark
+                ? `rgba(244, 244, 245, ${(0.12 - layer * 0.02).toFixed(3)})`
+                : `rgba(9, 9, 11, ${(0.11 - layer * 0.02).toFixed(3)})`;
+              ctx.lineWidth = 1.25;
+              ctx.stroke();
+            }
+          }
+          heroRafId = window.requestAnimationFrame(draw);
+        };
+        heroRafId = window.requestAnimationFrame(draw);
+      };
+
+      const CAPABILITY_TABS = {
+        rss: {
+          tag: "01 / Live News & RSS",
+          title: "Current headlines without stale memory",
+          copy: "Combines Google News RSS, optional Jina Reader excerpts, and Wikipedia summaries grounded to the current date.",
+        },
+        links: {
+          tag: "02 / Verified Links",
+          title: "Clickable sources sanitized at render time",
+          copy: "Every citation is parsed safely with DOMPurify and opens cleanly in a new tab so you can verify facts in one tap.",
+        },
+        vision: {
+          tag: "03 / PDF & Vision",
+          title: "Read documents and inspect images inline",
+          copy: "Extract text from multi-page PDFs or attach screenshots and photos for direct visual analysis in the same thread.",
+        },
+        maps: {
+          tag: "04 / Map Previews",
+          title: "Instant coordinates and monochrome map cards",
+          copy: "Location queries automatically geocode via Nominatim or Geoapify and embed a clean map card with OpenStreetMap links.",
+        },
+        voice: {
+          tag: "05 / Voice Input",
+          title: "Hands-free dictation with a live ECG monitor",
+          copy: "Tap the microphone to morph the message bar into a real audio-reactive heart-rate waveform driven by your voice.",
+        },
+      };
+
+      const tabButtons = document.querySelectorAll(".tab-btn");
+      const carouselTag = document.getElementById("carousel-tag");
+      const carouselTitle = document.getElementById("carousel-title");
+      const carouselCopy = document.getElementById("carousel-copy");
+
+      tabButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const key = btn.getAttribute("data-tab");
+          const item = CAPABILITY_TABS[key];
+          if (!item) return;
+          tabButtons.forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle("is-active", active);
+            b.setAttribute("aria-selected", String(active));
+          });
+          if (carouselTag) carouselTag.textContent = item.tag;
+          if (carouselTitle) carouselTitle.textContent = item.title;
+          if (carouselCopy) carouselCopy.textContent = item.copy;
+        });
+      });
+
+      // =========================================================
+      // 3. INTRO PAGE MAGNETIC ATTACHMENT SOUND ("CHUKKED")
+      //    Strictly fires on `click` of actual clickable buttons
+      //    inside #intro-view so scrolling/dragging is 100% silent.
+      // =========================================================
+      let magAudioCtx = null;
+      let magNoiseBuf = null;
+
+      const getMagAudioCtx = () => {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!magAudioCtx || magAudioCtx.state === "closed") {
+          magAudioCtx = new AudioCtx();
+          magNoiseBuf = null;
+        }
+        if (magAudioCtx.state === "suspended") {
+          magAudioCtx.resume().catch(() => {});
+        }
+        return magAudioCtx;
+      };
+
+      const getMagNoiseBuffer = (ctx) => {
+        if (magNoiseBuf && magNoiseBuf.sampleRate === ctx.sampleRate) {
+          return magNoiseBuf;
+        }
+        const len = Math.floor(ctx.sampleRate * 0.022);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const env = Math.exp((-i / len) * 5.8);
+          data[i] = (Math.random() * 2 - 1) * env;
+        }
+        magNoiseBuf = buf;
+        return buf;
+      };
+
+      const playMagneticSnap = () => {
+        const ctx = getMagAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+
+        // Warm 2400Hz lowpass filter so the snap is smooth and pleasant
+        const masterLP = ctx.createBiquadFilter();
+        masterLP.type = "lowpass";
+        masterLP.frequency.setValueAtTime(2400, now);
+        masterLP.Q.setValueAtTime(0.7, now);
+
+        const masterGain = ctx.createGain();
+        masterGain.gain.setValueAtTime(0.85, now);
+        masterLP.connect(masterGain);
+        masterGain.connect(ctx.destination);
+
+        // Layer 1: Warm damped low-mid magnetic thump (380Hz -> 115Hz over 38ms)
+        const thumpOsc = ctx.createOscillator();
+        thumpOsc.type = "sine";
+        thumpOsc.frequency.setValueAtTime(380, now);
+        thumpOsc.frequency.exponentialRampToValueAtTime(115, now + 0.038);
+
+        const thumpGain = ctx.createGain();
+        thumpGain.gain.setValueAtTime(0.001, now);
+        thumpGain.gain.linearRampToValueAtTime(0.32, now + 0.003);
+        thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
+
+        thumpOsc.connect(thumpGain);
+        thumpGain.connect(masterLP);
+        thumpOsc.start(now);
+        thumpOsc.stop(now + 0.046);
+
+        // Layer 2: Soft polycarbonate/shell resonance (triangle 840Hz -> 260Hz over 20ms)
+        const shellOsc = ctx.createOscillator();
+        shellOsc.type = "triangle";
+        shellOsc.frequency.setValueAtTime(840, now);
+        shellOsc.frequency.exponentialRampToValueAtTime(260, now + 0.02);
+
+        const shellGain = ctx.createGain();
+        shellGain.gain.setValueAtTime(0.001, now);
+        shellGain.gain.linearRampToValueAtTime(0.18, now + 0.002);
+        shellGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.024);
+
+        shellOsc.connect(shellGain);
+        shellGain.connect(masterLP);
+        shellOsc.start(now);
+        shellOsc.stop(now + 0.028);
+
+        // Layer 3: 13ms-delayed ceramic magnet latch settle (1450Hz bandpass + 1260Hz -> 510Hz ping)
+        const latchAt = now + 0.013;
+        const latchNoise = ctx.createBufferSource();
+        latchNoise.buffer = getMagNoiseBuffer(ctx);
+
+        const latchBP = ctx.createBiquadFilter();
+        latchBP.type = "bandpass";
+        latchBP.frequency.setValueAtTime(1450, latchAt);
+        latchBP.Q.setValueAtTime(2.3, latchAt);
+
+        const latchNoiseGain = ctx.createGain();
+        latchNoiseGain.gain.setValueAtTime(0.24, latchAt);
+        latchNoiseGain.gain.exponentialRampToValueAtTime(0.0001, latchAt + 0.018);
+
+        latchNoise.connect(latchBP);
+        latchBP.connect(latchNoiseGain);
+        latchNoiseGain.connect(masterLP);
+        latchNoise.start(latchAt);
+        latchNoise.stop(latchAt + 0.022);
+
+        const pingOsc = ctx.createOscillator();
+        pingOsc.type = "sine";
+        pingOsc.frequency.setValueAtTime(1260, latchAt);
+        pingOsc.frequency.exponentialRampToValueAtTime(510, latchAt + 0.016);
+
+        const pingGain = ctx.createGain();
+        pingGain.gain.setValueAtTime(0.001, latchAt);
+        pingGain.gain.linearRampToValueAtTime(0.11, latchAt + 0.002);
+        pingGain.gain.exponentialRampToValueAtTime(0.0001, latchAt + 0.019);
+
+        pingOsc.connect(pingGain);
+        pingGain.connect(masterLP);
+        pingOsc.start(latchAt);
+        pingOsc.stop(latchAt + 0.022);
+      };
+
+      const INTRO_CLICKABLE_SELECTOR =
+        'button, [role="button"], [role="switch"], [role="tab"], .mock-map-foot a';
+
+      introView.addEventListener("click", (e) => {
+        if (introView.hidden) return;
+        const clickable = e.target && e.target.closest
+          ? e.target.closest(INTRO_CLICKABLE_SELECTOR)
+          : null;
+        if (!clickable || !introView.contains(clickable)) return;
+        playMagneticSnap();
+      });
+
+      // =========================================================
+      // 4. VIEWPORT LOCK & 0.92s TWO-PHASE SAND-GRAVITY COLLAPSE
+      // =========================================================
+      let rafViewportId = 0;
+      let baselineHeight = window.innerHeight;
+      let isComposingText = false;
+
+      let sandCanvas = null;
+      let sandCtx = null;
+      let sandRafId = 0;
+      let sandAnimating = false;
+      let brandDismissed = false;
+      let restoreTimerId = 0;
+
+      const isChatVisible = () => !chatShell.hidden;
+
+      const isNearBottom = (el, threshold = 96) =>
+        el.scrollHeight - el.scrollTop - el.clientHeight <= threshold;
+
+      const clampByte = (v) => Math.max(0, Math.min(255, Math.round(v)));
+
+      const parseCssColor = (colorStr, fallbackDark) => {
+        const m = String(colorStr || "").match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+        if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+        return fallbackDark ? [244, 244, 245] : [9, 9, 11];
+      };
+
+      const ensureSandCanvas = () => {
+        if (!sandCanvas) {
+          sandCanvas = document.createElement("canvas");
+          sandCanvas.id = "brand-sand-canvas";
+          sandCanvas.className = "brand-sand-canvas";
+          sandCanvas.setAttribute("aria-hidden", "true");
+          sandCanvas.style.display = "none";
+          chatStage.appendChild(sandCanvas);
+          sandCtx = sandCanvas.getContext("2d");
+        }
+        return sandCanvas;
+      };
+
+      const stopSandAnimation = () => {
+        if (sandRafId) {
+          window.cancelAnimationFrame(sandRafId);
+          sandRafId = 0;
+        }
+        sandAnimating = false;
+        if (sandCanvas && sandCtx) {
+          sandCtx.setTransform(1, 0, 0, 1, 0, 0);
+          sandCtx.clearRect(0, 0, sandCanvas.width, sandCanvas.height);
+          sandCanvas.style.display = "none";
+        }
+        heroBrand.classList.remove("is-sand-animating");
+      };
+
+      const hideBrandInstant = () => {
+        clearTimeout(restoreTimerId);
+        stopSandAnimation();
+        brandDismissed = true;
+        chatShell.classList.add("has-activity");
+        heroBrand.classList.add("is-hidden");
+        heroBrand.setAttribute("aria-hidden", "true");
+      };
+
+      const showBrand = () => {
+        clearTimeout(restoreTimerId);
+        stopSandAnimation();
+        brandDismissed = false;
+        chatShell.classList.remove("has-activity");
+        heroBrand.classList.remove("is-hidden", "is-sand-animating");
+        heroBrand.setAttribute("aria-hidden", "false");
+      };
+
+      const measureCharacterBoxes = (el, stageRect) => {
+        const boxes = [];
+        const cs = window.getComputedStyle(el);
+        const letterSpacing = parseFloat(cs.letterSpacing) || 0;
+        const textNode = Array.from(el.childNodes).find(
+          (n) => n.nodeType === Node.TEXT_NODE && n.nodeValue && n.nodeValue.trim().length > 0
+        );
+
+        if (textNode && typeof document.createRange === "function") {
+          const range = document.createRange();
+          const raw = textNode.nodeValue;
+          const rendered = cs.textTransform === "uppercase" ? raw.toUpperCase() : raw;
+          for (let i = 0; i < raw.length; i++) {
+            if (/\s/.test(raw[i])) continue;
+            range.setStart(textNode, i);
+            range.setEnd(textNode, i + 1);
+            const r = range.getBoundingClientRect();
+            if (r.width <= 0 || r.height <= 0) continue;
+            const glyphW = Math.max(4, r.width - letterSpacing);
+            boxes.push({
+              char: rendered[i],
+              left: r.left - stageRect.left,
+              top: r.top - stageRect.top,
+              width: glyphW,
+              height: r.height,
+              cx: r.left - stageRect.left + glyphW * 0.5,
+              cy: (r.top + r.bottom) * 0.5 - stageRect.top,
+            });
+          }
+          if (typeof range.detach === "function") range.detach();
+        }
+        return boxes;
+      };
+
+      const sampleElementGrains = (el, stageRect, sampleScale, sizeMin, sizeMax, isDark) => {
+        const cs = window.getComputedStyle(el);
+        const [baseR, baseG, baseB] = parseCssColor(cs.color, isDark);
+        const boxes = measureCharacterBoxes(el, stageRect);
+        const W = Math.max(1, Math.ceil(stageRect.width));
+        const H = Math.max(1, Math.ceil(stageRect.height));
+        const particles = [];
+
+        try {
+          const off = document.createElement("canvas");
+          off.width = Math.round(W * sampleScale);
+          off.height = Math.round(H * sampleScale);
+          const octx = off.getContext("2d", { willReadFrequently: true });
+
+          if (octx) {
+            octx.scale(sampleScale, sampleScale);
+            octx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+            octx.fillStyle = cs.color;
+            octx.textBaseline = "middle";
+            octx.textAlign = "center";
+
+            if (boxes.length > 0) {
+              for (let i = 0; i < boxes.length; i++) {
+                octx.fillText(boxes[i].char, boxes[i].cx, boxes[i].cy);
+              }
+            } else {
+              const rect = el.getBoundingClientRect();
+              const raw = (el.textContent || "").trim();
+              const text = cs.textTransform === "uppercase" ? raw.toUpperCase() : raw;
+              octx.fillText(
+                text,
+                (rect.left + rect.right) * 0.5 - stageRect.left,
+                (rect.top + rect.bottom) * 0.5 - stageRect.top
+              );
+            }
+
+            const rect = el.getBoundingClientRect();
+            const x0 = Math.max(0, Math.floor((rect.left - stageRect.left - 8) * sampleScale));
+            const y0 = Math.max(0, Math.floor((rect.top - stageRect.top - 8) * sampleScale));
+            const x1 = Math.min(off.width, Math.ceil((rect.right - stageRect.left + 8) * sampleScale));
+            const y1 = Math.min(off.height, Math.ceil((rect.bottom - stageRect.top + 8) * sampleScale));
+            const bw = x1 - x0;
+            const bh = y1 - y0;
+
+            if (bw > 0 && bh > 0) {
+              const img = octx.getImageData(x0, y0, bw, bh).data;
+              const step = Math.max(1, Math.round(1.9 * sampleScale));
+
+              for (let py = 0; py < bh; py += step) {
+                for (let px = 0; px < bw; px += step) {
+                  const idx = (py * bw + px) * 4;
+                  const a = img[idx + 3];
+                  if (a < 64) continue;
+
+                  const shadeShift = (Math.random() - 0.45) * (isDark ? 64 : 88);
+                  particles.push({
+                    x: (x0 + px) / sampleScale + (Math.random() - 0.5) * 0.9,
+                    y: (y0 + py) / sampleScale + (Math.random() - 0.5) * 0.9,
+                    vx: (Math.random() - 0.5) * 56,
+                    vy: 24 + Math.random() * 56,
+                    size: sizeMin + Math.random() * (sizeMax - sizeMin),
+                    r: clampByte(baseR + shadeShift),
+                    g: clampByte(baseG + shadeShift * 0.96),
+                    b: clampByte(baseB + shadeShift * 0.88),
+                    baseAlpha: Math.min(1, (a / 255) * (0.85 + Math.random() * 0.15)),
+                    normY: py / Math.max(1, bh),
+                    bounces: 0,
+                    settled: false,
+                    fadeOffset: Math.random() * 0.11,
+                    gravityScale: 0.84 + Math.random() * 0.34,
+                    isRound: Math.random() > 0.55,
+                  });
+                }
+              }
+            }
+          }
+        } catch (_) {}
+
+        // Guaranteed character-box fallback
+        if (particles.length < 30) {
+          const targetBoxes = boxes.length > 0 ? boxes : [(() => {
+            const r = el.getBoundingClientRect();
+            return { left: r.left - stageRect.left, top: r.top - stageRect.top, width: r.width, height: r.height };
+          })()];
+          for (let i = 0; i < targetBoxes.length; i++) {
+            const b = targetBoxes[i];
+            const count = Math.max(16, Math.round((b.width * b.height) / 14));
+            for (let k = 0; k < count; k++) {
+              const rx = Math.random();
+              const ry = Math.random();
+              const shadeShift = (Math.random() - 0.45) * 76;
+              particles.push({
+                x: b.left + rx * b.width,
+                y: b.top + ry * b.height,
+                vx: (Math.random() - 0.5) * 56,
+                vy: 24 + Math.random() * 56,
+                size: sizeMin + Math.random() * (sizeMax - sizeMin),
+                r: clampByte(baseR + shadeShift),
+                g: clampByte(baseG + shadeShift * 0.96),
+                b: clampByte(baseB + shadeShift * 0.88),
+                baseAlpha: 0.86 + Math.random() * 0.14,
+                normY: ry,
+                bounces: 0,
+                settled: false,
+                fadeOffset: Math.random() * 0.11,
+                gravityScale: 0.84 + Math.random() * 0.34,
+                isRound: Math.random() > 0.55,
+              });
+            }
+          }
+        }
+
+        return particles;
+      };
+
+      const triggerBrandSandCollapse = () => {
+        clearTimeout(restoreTimerId);
+        if (brandDismissed || sandAnimating) return;
+        if (!isChatVisible()) {
+          hideBrandInstant();
+          return;
+        }
+
+        const stageRect = chatStage.getBoundingClientRect();
+        const titleRect = brandTitle.getBoundingClientRect();
+        const subRect = brandSub.getBoundingClientRect();
+        if (stageRect.width < 20 || stageRect.height < 20 || titleRect.width < 4) {
+          hideBrandInstant();
+          return;
+        }
+
+        const canvas = ensureSandCanvas();
+        if (!canvas || !sandCtx) {
+          hideBrandInstant();
+          return;
+        }
+
+        const W = stageRect.width;
+        const H = stageRect.height;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const isDark = root.classList.contains("dark-mode");
+
+        const titleGrains = sampleElementGrains(brandTitle, stageRect, 1.5, 1.75, 2.75, isDark);
+        const subGrains = sampleElementGrains(brandSub, stageRect, 2.0, 1.15, 1.85, isDark);
+        if (titleGrains.length === 0) {
+          hideBrandInstant();
+          return;
+        }
+
+        const subCenterX = (subRect.left + subRect.right) * 0.5 - stageRect.left;
+        const subHalfW = Math.max(1, subRect.width * 0.5);
+        const subLeft = subRect.left - stageRect.left - 18;
+        const subRight = subRect.right - stageRect.left + 18;
+        const shelfY = subRect.top - stageRect.top - 2;
+
+        const COLLAPSE_AT = 0.40;
+        const FADE_START = 0.50;
+        const DURATION = 0.92;
+
+        for (let i = 0; i < titleGrains.length; i++) {
+          const p = titleGrains[i];
+          p.releaseAt = (1 - p.normY) * 0.08 + Math.random() * 0.035;
+        }
+        for (let i = 0; i < subGrains.length; i++) {
+          const p = subGrains[i];
+          const distFromCenter = Math.min(1, Math.abs(p.x - subCenterX) / subHalfW);
+          p.releaseAt = COLLAPSE_AT + distFromCenter * 0.055 + Math.random() * 0.025;
+          p.vx = (p.x - subCenterX) * 0.46 + (Math.random() - 0.5) * 58;
+          p.vy = 35 + Math.random() * 85;
+        }
+
+        const BIN_SIZE = 3;
+        const numBins = Math.ceil(W / BIN_SIZE) + 2;
+        const pileBins = new Float32Array(numBins);
+
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        canvas.style.display = "block";
+
+        brandDismissed = true;
+        sandAnimating = true;
+        heroBrand.classList.add("is-sand-animating", "is-hidden");
+        heroBrand.setAttribute("aria-hidden", "true");
+        chatShell.classList.add("has-activity");
+
+        let startTime = 0;
+        let prevTime = 0;
+        let shelfBroken = false;
+        let impactImpulse = 0;
+
+        const tick = (now) => {
+          if (!sandAnimating) return;
+          if (!startTime) {
+            startTime = now;
+            prevTime = now;
+          }
+
+          const elapsed = Math.max(0, (now - startTime) * 0.001);
+          const dt = Math.min(0.033, Math.max(0.004, (now - prevTime) * 0.001));
+          prevTime = now;
+
+          if (elapsed >= DURATION) {
+            stopSandAnimation();
+            return;
+          }
+
+          sandCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          sandCtx.clearRect(0, 0, W, H);
+
+          if (!shelfBroken && elapsed >= COLLAPSE_AT) {
+            shelfBroken = true;
+            for (let i = 0; i < titleGrains.length; i++) {
+              const p = titleGrains[i];
+              if (p.settled) {
+                p.settled = false;
+                p.vy = 65 + Math.random() * 120;
+                p.vx += (Math.random() - 0.5) * 90;
+              } else {
+                p.vy = Math.max(p.vy, 95);
+              }
+            }
+          }
+
+          impactImpulse *= 0.88;
+          const subSagY = !shelfBroken ? Math.min(5.0, impactImpulse * 0.16) : 0;
+
+          // LLUMEN AI grains
+          for (let i = 0; i < titleGrains.length; i++) {
+            const p = titleGrains[i];
+            if (elapsed >= p.releaseAt) {
+              if (!shelfBroken) {
+                if (!p.settled) {
+                  p.vy += 1280 * p.gravityScale * dt;
+                  p.vx *= 0.982;
+                  p.x += p.vx * dt;
+                  p.y += p.vy * dt;
+
+                  if (p.x >= subLeft && p.x <= subRight) {
+                    const bin = Math.max(0, Math.min(numBins - 1, Math.floor(p.x / BIN_SIZE)));
+                    const surfaceY = shelfY + subSagY - pileBins[bin];
+                    if (p.y >= surfaceY) {
+                      p.y = surfaceY;
+                      impactImpulse = Math.min(36, impactImpulse + 0.7);
+                      if (p.bounces < 1 && Math.abs(p.vy) > 65) {
+                        p.vy = -Math.abs(p.vy) * (0.18 + Math.random() * 0.16);
+                        p.vx += (Math.random() - 0.5) * 135;
+                        p.bounces += 1;
+                      } else {
+                        p.settled = true;
+                        p.vy = 0;
+                        p.vx = 0;
+                        pileBins[bin] = Math.min(18, pileBins[bin] + 0.85);
+                        if (bin > 0) pileBins[bin - 1] = Math.min(18, pileBins[bin - 1] + 0.4);
+                        if (bin + 1 < numBins) pileBins[bin + 1] = Math.min(18, pileBins[bin + 1] + 0.4);
+                      }
+                    }
+                  }
+                } else {
+                  p.y += subSagY * 0.06;
+                }
+              } else {
+                p.vy += 2450 * p.gravityScale * dt;
+                p.vx *= 0.992;
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+              }
+            }
+
+            let alpha = p.baseAlpha;
+            if (elapsed > FADE_START) {
+              const fadeT = (elapsed - FADE_START + p.fadeOffset) / (DURATION - FADE_START);
+              alpha *= Math.max(0, 1 - fadeT * fadeT);
+            }
+            if (alpha <= 0.01 || p.y > H + 12) continue;
+
+            sandCtx.fillStyle = `rgba(${p.r},${p.g},${p.b},${alpha.toFixed(3)})`;
+            if (p.isRound) {
+              sandCtx.beginPath();
+              sandCtx.arc(p.x, p.y, p.size * 0.52, 0, Math.PI * 2);
+              sandCtx.fill();
+            } else {
+              sandCtx.fillRect(p.x, p.y, p.size, p.size);
+            }
+          }
+
+          // BUILT BY FUZZYKERNEL grains
+          for (let i = 0; i < subGrains.length; i++) {
+            const p = subGrains[i];
+            let drawY = p.y;
+            if (!shelfBroken) {
+              drawY = p.y + subSagY;
+            } else if (elapsed >= p.releaseAt) {
+              p.vy += 2350 * p.gravityScale * dt;
+              p.vx *= 0.99;
+              p.x += p.vx * dt;
+              p.y += p.vy * dt;
+              drawY = p.y;
+            }
+
+            let alpha = p.baseAlpha;
+            if (elapsed > FADE_START + 0.04) {
+              const fadeT = (elapsed - (FADE_START + 0.04) + p.fadeOffset) / (DURATION - (FADE_START + 0.04));
+              alpha *= Math.max(0, 1 - fadeT * fadeT);
+            }
+            if (alpha <= 0.01 || drawY > H + 12) continue;
+
+            sandCtx.fillStyle = `rgba(${p.r},${p.g},${p.b},${alpha.toFixed(3)})`;
+            sandCtx.fillRect(p.x, drawY, p.size, p.size);
+          }
+
+          sandRafId = window.requestAnimationFrame(tick);
+        };
+
+        sandRafId = window.requestAnimationFrame(tick);
+      };
+
+      const syncViewportNow = () => {
+        rafViewportId = 0;
+        const chatOpen = isChatVisible();
+        root.classList.toggle("chat-open", chatOpen);
+
+        if (!chatOpen) {
+          root.classList.remove("keyboard-open");
+          root.style.removeProperty("--vv-height");
+          root.style.removeProperty("--vv-top");
+          return;
+        }
+
+        const vv = window.visualViewport;
+        if (vv && vv.scale > 1.01) return;
+
+        const wasNearBottom = isNearBottom(messagesEl);
+        const height = vv ? Math.round(vv.height) : window.innerHeight;
+        const offsetTop = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+
+        if (height > baselineHeight) baselineHeight = height;
+
+        root.style.setProperty("--vv-height", `${height}px`);
+        root.style.setProperty("--vv-top", `${offsetTop}px`);
+
+        const isTouchDevice = window.matchMedia("(pointer: coarse)").matches;
+        const layoutH = Math.max(window.innerHeight, baselineHeight);
+        const keyboardInset = layoutH - height;
+        const keyboardOpen =
+          isTouchDevice &&
+          (keyboardInset > 120 ||
+            (document.activeElement === promptEl && keyboardInset > 60));
+        root.classList.toggle("keyboard-open", keyboardOpen);
+
+        if (window.scrollY !== 0) window.scrollTo(0, 0);
+        if (wasNearBottom && messagesEl.children.length > 0) {
+          messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+      };
+
+      const scheduleViewportSync = () => {
+        if (rafViewportId) return;
+        rafViewportId = window.requestAnimationFrame(syncViewportNow);
+      };
+
+      const onAnyKeyboardTap = (e) => {
+        if (brandDismissed || sandAnimating) return;
+        if (e.type === "keydown") {
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
+          const ignored = new Set([
+            "Shift", "Control", "Alt", "Meta", "CapsLock", "Tab", "Escape",
+            "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+          ]);
+          if (ignored.has(e.key)) return;
+        }
+        triggerBrandSandCollapse();
+      };
+
+      promptEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          chatForm.requestSubmit();
+          return;
+        }
+        onAnyKeyboardTap(e);
+      });
+      promptEl.addEventListener("beforeinput", onAnyKeyboardTap);
+      promptEl.addEventListener("compositionstart", () => {
+        isComposingText = true;
+        triggerBrandSandCollapse();
+      });
+      promptEl.addEventListener("compositionupdate", (e) => {
+        isComposingText = Boolean(e.data && e.data.length > 0);
+        if (isComposingText) triggerBrandSandCollapse();
+      });
+      promptEl.addEventListener("compositionend", () => {
+        isComposingText = false;
+      });
+      promptEl.addEventListener("input", () => {
+        promptEl.style.height = "auto";
+        promptEl.style.height = Math.min(160, promptEl.scrollHeight) + "px";
+        if (promptEl.value.length > 0) triggerBrandSandCollapse();
+        else isComposingText = false;
+      });
+      promptEl.addEventListener("paste", () => triggerBrandSandCollapse());
+
+      promptEl.addEventListener("focus", () => {
+        clearTimeout(restoreTimerId);
+        scheduleViewportSync();
+        setTimeout(scheduleViewportSync, 140);
+      });
+      promptEl.addEventListener("blur", () => {
+        isComposingText = false;
+        scheduleViewportSync();
+      });
+
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", scheduleViewportSync);
+        window.visualViewport.addEventListener("scroll", scheduleViewportSync);
+      }
+      window.addEventListener("resize", scheduleViewportSync);
+
+      // =========================================================
+      // 5. SMOOTH MESSAGE BAR -> REAL AUDIO-REACTIVE ECG MONITOR
+      // =========================================================
+      const inputMorphSlot = document.getElementById("input-morph-slot");
+      const ecgPanel = document.getElementById("voice-ecg-panel");
+      const ecgCanvas = document.getElementById("voice-ecg-canvas");
+      const ecgLabel = document.getElementById("voice-ecg-label");
+      const ecgMetrics = document.getElementById("voice-ecg-metrics");
+
+      let ecgActive = false;
+      let ecgStream = null;
+      let ecgAudioCtx = null;
+      let ecgAnalyser = null;
+      let ecgSource = null;
+      let ecgTimeData = null;
+      let ecgByteData = null;
+      let ecgRafId = 0;
+      let ecgStartMs = 0;
+      let ecgHistory = new Float32Array(260);
+      let ecgLastPeakSign = 1;
+      let ecgSmoothRms = 0;
+      let ecgSessionToken = 0;
+      let speechRec = null;
+
+      const formatDuration = (ms) => {
+        const totalSec = Math.max(0, Math.floor(ms / 1000));
+        const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+        const secs = String(totalSec % 60).padStart(2, "0");
+        return `${mins}:${secs}`;
+      };
+
+      const drawEcgFrame = (nowMs) => {
+        if (!ecgActive) return;
+
+        const rect = ecgCanvas.getBoundingClientRect();
+        const W = Math.max(120, Math.round(rect.width));
+        const H = Math.max(40, Math.round(rect.height));
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        if (ecgCanvas.width !== Math.round(W * dpr) || ecgCanvas.height !== Math.round(H * dpr)) {
+          ecgCanvas.width = Math.round(W * dpr);
+          ecgCanvas.height = Math.round(H * dpr);
+        }
+
+        const ctx = ecgCanvas.getContext("2d");
+        if (!ctx) return;
+
+        let instantValue = 0;
+        let dbDisplay = -60;
+        let liveEnergy = 0;
+
+        if (ecgAnalyser) {
+          let sumSq = 0;
+          let maxAbs = 0;
+          let peakSigned = 0;
+
+          if (typeof ecgAnalyser.getFloatTimeDomainData === "function" && ecgTimeData) {
+            ecgAnalyser.getFloatTimeDomainData(ecgTimeData);
+            for (let i = 0; i < ecgTimeData.length; i++) {
+              const s = ecgTimeData[i];
+              sumSq += s * s;
+              const absS = Math.abs(s);
+              if (absS > maxAbs) {
+                maxAbs = absS;
+                peakSigned = s;
+              }
+            }
+            const rms = Math.sqrt(sumSq / ecgTimeData.length);
+            ecgSmoothRms = ecgSmoothRms * 0.45 + rms * 0.55;
+          } else if (ecgByteData) {
+            ecgAnalyser.getByteTimeDomainData(ecgByteData);
+            for (let i = 0; i < ecgByteData.length; i++) {
+              const s = (ecgByteData[i] - 128) / 128;
+              sumSq += s * s;
+              const absS = Math.abs(s);
+              if (absS > maxAbs) {
+                maxAbs = absS;
+                peakSigned = s;
+              }
+            }
+            const rms = Math.sqrt(sumSq / ecgByteData.length);
+            ecgSmoothRms = ecgSmoothRms * 0.45 + rms * 0.55;
+          }
+
+          const db = ecgSmoothRms > 0.0001 ? 20 * Math.log10(ecgSmoothRms) : -60;
+          dbDisplay = Math.max(-60, Math.min(0, Math.round(db)));
+
+          // Strict noise gate (0.007): completely flat in silence, zero fake motion
+          const NOISE_FLOOR = 0.007;
+          if (maxAbs > NOISE_FLOOR || ecgSmoothRms > NOISE_FLOOR) {
+            const normalizedPeak = Math.min(1, Math.pow(maxAbs * 2.6, 0.78));
+            const normalizedRms = Math.min(1, ecgSmoothRms * 5.2);
+            liveEnergy = Math.max(normalizedPeak, normalizedRms);
+            const sign = peakSigned !== 0 ? Math.sign(peakSigned) : -ecgLastPeakSign;
+            ecgLastPeakSign = sign;
+            instantValue = Math.max(-1, Math.min(1, sign * liveEnergy));
+          } else {
+            instantValue = 0;
+            liveEnergy = 0;
+          }
+        }
+
+        ecgHistory.copyWithin(0, 1);
+        ecgHistory[ecgHistory.length - 1] = instantValue;
+        ecgMetrics.textContent = `${dbDisplay} dB · ${formatDuration(nowMs - ecgStartMs)}`;
+
+        const isDark = root.classList.contains("dark-mode");
+        const midY = H * 0.5;
+        const maxAmp = H * 0.42;
+
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+
+        // Subtle ECG grid
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = isDark ? "rgba(255, 255, 255, 0.045)" : "rgba(9, 9, 11, 0.05)";
+        ctx.beginPath();
+        for (let x = 0; x <= W; x += 12) {
+          ctx.moveTo(x + 0.5, 0);
+          ctx.lineTo(x + 0.5, H);
+        }
+        for (let y = 0; y <= H; y += 12) {
+          ctx.moveTo(0, y + 0.5);
+          ctx.lineTo(W, y + 0.5);
+        }
+        ctx.stroke();
+
+        // Center baseline
+        ctx.strokeStyle = isDark ? "rgba(255, 255, 255, 0.12)" : "rgba(9, 9, 11, 0.12)";
+        ctx.beginPath();
+        ctx.moveTo(0, midY + 0.5);
+        ctx.lineTo(W, midY + 0.5);
+        ctx.stroke();
+
+        // Scrolling waveform trace
+        const len = ecgHistory.length;
+        const traceRightX = W - 10;
+        const dx = traceRightX / (len - 1);
+
+        const grad = ctx.createLinearGradient(0, 0, traceRightX, 0);
+        if (isDark) {
+          grad.addColorStop(0, "rgba(244, 244, 245, 0.12)");
+          grad.addColorStop(0.55, "rgba(244, 244, 245, 0.65)");
+          grad.addColorStop(1, "rgba(255, 255, 255, 1)");
+        } else {
+          grad.addColorStop(0, "rgba(9, 9, 11, 0.12)");
+          grad.addColorStop(0.55, "rgba(9, 9, 11, 0.68)");
+          grad.addColorStop(1, "rgba(9, 9, 11, 1)");
+        }
+
+        ctx.save();
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 2;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.shadowColor = isDark
+          ? `rgba(255, 255, 255, ${(0.25 + liveEnergy * 0.65).toFixed(2)})`
+          : `rgba(9, 9, 11, ${(0.14 + liveEnergy * 0.35).toFixed(2)})`;
+        ctx.shadowBlur = 4 + liveEnergy * 10;
+
+        ctx.beginPath();
+        for (let i = 0; i < len; i++) {
+          const x = i * dx;
+          const y = midY - ecgHistory[i] * maxAmp;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Glowing leading pulse dot
+        const headY = midY - ecgHistory[len - 1] * maxAmp;
+        const dotRadius = 3 + liveEnergy * 2.2;
+        ctx.beginPath();
+        ctx.fillStyle = liveEnergy > 0.12 ? "#ef4444" : isDark ? "#ffffff" : "#09090b";
+        ctx.shadowColor = liveEnergy > 0.12 ? "rgba(239, 68, 68, 0.85)" : "transparent";
+        ctx.shadowBlur = liveEnergy > 0.12 ? 10 : 0;
+        ctx.arc(traceRightX, headY, dotRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        ecgRafId = window.requestAnimationFrame(drawEcgFrame);
+      };
+
+      const stopRecording = () => {
+        ecgSessionToken += 1;
+        ecgActive = false;
+        micBtn.classList.remove("listening");
+        micBtn.setAttribute("aria-pressed", "false");
+
+        if (speechRec) {
+          try { speechRec.stop(); } catch (_) {}
+          speechRec = null;
+        }
+        if (ecgRafId) {
+          window.cancelAnimationFrame(ecgRafId);
+          ecgRafId = 0;
+        }
+        if (ecgSource) {
+          try { ecgSource.disconnect(); } catch (_) {}
+          ecgSource = null;
+        }
+        if (ecgAnalyser) {
+          try { ecgAnalyser.disconnect(); } catch (_) {}
+          ecgAnalyser = null;
+        }
+        if (ecgStream) {
+          ecgStream.getTracks().forEach((t) => {
+            try { t.stop(); } catch (_) {}
+          });
+          ecgStream = null;
+        }
+        if (ecgAudioCtx) {
+          try { ecgAudioCtx.close(); } catch (_) {}
+          ecgAudioCtx = null;
+        }
+        ecgTimeData = null;
+        ecgByteData = null;
+        ecgSmoothRms = 0;
+        ecgHistory.fill(0);
+        inputMorphSlot.classList.remove("is-recording");
+        ecgPanel.setAttribute("aria-hidden", "true");
+        promptEl.setAttribute("aria-hidden", "false");
+      };
+
+      const startRecording = async () => {
+        if (ecgActive) return;
+        const myToken = ++ecgSessionToken;
+        ecgActive = true;
+        micBtn.classList.add("listening");
+        micBtn.setAttribute("aria-pressed", "true");
+        ecgStartMs = performance.now();
+        ecgSmoothRms = 0;
+        ecgHistory.fill(0);
+        inputMorphSlot.classList.add("is-recording");
+        ecgPanel.setAttribute("aria-hidden", "false");
+        promptEl.setAttribute("aria-hidden", "true");
+        ecgLabel.textContent = "LIVE VOICE MONITOR";
+        ecgMetrics.textContent = "-60 dB · 00:00";
+
+        ecgRafId = window.requestAnimationFrame(drawEcgFrame);
+
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SR) {
+          try {
+            const rec = new SR();
+            rec.lang = "en-IN";
+            rec.interimResults = true;
+            rec.continuous = true;
+            const prefix = promptEl.value.trim();
+            rec.onresult = (event) => {
+              let transcript = "";
+              for (let i = 0; i < event.results.length; i++) {
+                transcript += event.results[i][0].transcript;
+              }
+              if (transcript.trim()) {
+                triggerBrandSandCollapse();
+                promptEl.value = prefix ? `${prefix} ${transcript.trim()}` : transcript.trim();
+              }
+            };
+            rec.start();
+            speechRec = rec;
+          } catch (_) {}
+        }
+
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error("UNSUPPORTED");
+          }
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          if (!ecgActive || myToken !== ecgSessionToken) {
+            stream.getTracks().forEach((t) => t.stop());
+            return;
+          }
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) throw new Error("NO_AUDIO_CTX");
+
+          ecgStream = stream;
+          ecgAudioCtx = new AudioCtx();
+          if (ecgAudioCtx.state === "suspended") await ecgAudioCtx.resume();
+          if (!ecgActive || myToken !== ecgSessionToken) {
+            stopRecording();
+            return;
+          }
+
+          ecgSource = ecgAudioCtx.createMediaStreamSource(stream);
+          ecgAnalyser = ecgAudioCtx.createAnalyser();
+          ecgAnalyser.fftSize = 1024;
+          ecgAnalyser.smoothingTimeConstant = 0.2;
+          ecgSource.connect(ecgAnalyser);
+
+          ecgTimeData = new Float32Array(ecgAnalyser.fftSize);
+          ecgByteData = new Uint8Array(ecgAnalyser.fftSize);
+        } catch (_) {
+          if (!ecgActive || myToken !== ecgSessionToken) return;
+          ecgLabel.textContent = "MIC STREAM BLOCKED";
+        }
+      };
+
+      micBtn.addEventListener("click", () => {
+        if (ecgActive) stopRecording();
+        else startRecording();
+      });
+
+      window.addEventListener("pagehide", stopRecording);
+
+      // =========================================================
+      // 6. INTERACTIVE DEMO CHAT, ATTACHMENTS & TAB HISTORY
+      // =========================================================
+      let chats = [];
+      let activeChatId = null;
+      let pendingAttachment = null;
+      let statusTimer = 0;
+
+      const showStatus = (text, duration = 2600) => {
+        clearTimeout(statusTimer);
+        statusEl.textContent = text;
+        if (duration > 0) {
+          statusTimer = window.setTimeout(() => {
+            statusEl.textContent = "";
+          }, duration);
+        }
+      };
+
+      const copyTextSafe = (text) => {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        let ok = false;
+        try { ok = document.execCommand("copy"); } catch (_) {}
+        document.body.removeChild(ta);
+        return ok;
+      };
+
+      const renderAttachments = () => {
+        attachmentBar.innerHTML = "";
+        if (!pendingAttachment) {
+          attachmentBar.hidden = true;
+          return;
+        }
+        attachmentBar.hidden = false;
+        const chip = document.createElement("div");
+        chip.className = "attachment-chip";
+
+        if (pendingAttachment.kind === "image" && pendingAttachment.previewUrl) {
+          const img = document.createElement("img");
+          img.className = "attachment-thumb";
+          img.src = pendingAttachment.previewUrl;
+          img.alt = pendingAttachment.name;
+          chip.appendChild(img);
+        } else {
+          const kind = document.createElement("span");
+          kind.className = "attachment-kind";
+          kind.textContent = "PDF";
+          chip.appendChild(kind);
+        }
+
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "attachment-name";
+        nameSpan.textContent = pendingAttachment.name;
+        chip.appendChild(nameSpan);
+
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "attachment-remove";
+        removeBtn.setAttribute("aria-label", "Remove attachment");
+        removeBtn.textContent = "×";
+        removeBtn.addEventListener("click", () => {
+          pendingAttachment = null;
+          fileInput.value = "";
+          renderAttachments();
+        });
+        chip.appendChild(removeBtn);
+        attachmentBar.appendChild(chip);
+      };
+
+      fileInput.addEventListener("change", () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        if (file.type.startsWith("image/")) {
+          const reader = new FileReader();
+          reader.onload = () => {
+            pendingAttachment = { kind: "image", name: file.name, previewUrl: reader.result };
+            renderAttachments();
+            showStatus("Image ready for analysis.");
+          };
+          reader.readAsDataURL(file);
+        } else {
+          pendingAttachment = { kind: "pdf", name: file.name, previewUrl: null };
+          renderAttachments();
+          showStatus("PDF context loaded.");
+        }
+      });
+
+      const getActiveChat = () => chats.find((c) => c.id === activeChatId) || null;
+
+      const createChat = (title = "New chat") => {
+        const chat = { id: "c_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6), title, turns: [] };
+        chats.unshift(chat);
+        activeChatId = chat.id;
+        return chat;
+      };
+
+      const renderHistoryList = () => {
+        historyListEl.innerHTML = "";
+        if (chats.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "history-empty";
+          empty.textContent = "No chats yet in this tab.";
+          historyListEl.appendChild(empty);
+          return;
+        }
+        chats.forEach((chat) => {
+          const row = document.createElement("div");
+          row.className = "history-row" + (chat.id === activeChatId ? " active" : "");
+
+          const openBtn = document.createElement("button");
+          openBtn.type = "button";
+          openBtn.className = "history-open-btn";
+          openBtn.textContent = chat.title;
+          openBtn.addEventListener("click", () => {
+            activeChatId = chat.id;
+            closeMenu();
+            renderMessages();
+            renderHistoryList();
+          });
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "history-del-btn";
+          delBtn.setAttribute("aria-label", "Delete chat");
+          delBtn.textContent = "×";
+          delBtn.addEventListener("click", () => {
+            chats = chats.filter((c) => c.id !== chat.id);
+            if (activeChatId === chat.id) {
+              activeChatId = chats[0] ? chats[0].id : null;
+            }
+            renderMessages();
+            renderHistoryList();
+          });
+
+          row.appendChild(openBtn);
+          row.appendChild(delBtn);
+          historyListEl.appendChild(row);
+        });
+      };
+
+      const buildAssistantNode = (turn) => {
+        const row = document.createElement("div");
+        row.className = "row assistant";
+
+        const textWrap = document.createElement("div");
+        textWrap.className = "msg-text";
+        textWrap.innerHTML = turn.html;
+
+        textWrap.querySelectorAll(".code-copy-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const codeText = btn.closest(".code-block")?.querySelector("code")?.textContent || "";
+            if (copyTextSafe(codeText)) {
+              btn.classList.add("copied");
+              btn.textContent = "Copied";
+              setTimeout(() => {
+                btn.classList.remove("copied");
+                btn.textContent = "Copy";
+              }, 1500);
+            }
+          });
+        });
+
+        row.appendChild(textWrap);
+
+        if (turn.map) {
+          const card = document.createElement("div");
+          card.className = "map-card";
+          card.innerHTML = `
+            <div class="map-card-header">
+              <div class="map-card-title">${turn.map.title}</div>
+              <div class="map-card-coords">${turn.map.coords}</div>
+            </div>
+            <div class="mock-map-svg-wrap">
+              <svg viewBox="0 0 420 170" xmlns="http://www.w3.org/2000/svg" role="img">
+                <path d="M 0 112 Q 110 92 210 88 T 420 62" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="5" />
+                <path d="M 78 0 L 146 170" fill="none" stroke="currentColor" stroke-opacity="0.14" stroke-width="3" />
+                <path d="M 262 0 L 214 170" fill="none" stroke="currentColor" stroke-opacity="0.16" stroke-width="3.5" />
+                <circle cx="210" cy="82" r="22" fill="currentColor" fill-opacity="0.08" />
+                <circle cx="210" cy="82" r="5" fill="currentColor" />
+                <text x="210" y="118" text-anchor="middle" font-family="ui-monospace, monospace" font-size="10" letter-spacing="1.2" fill="currentColor" fill-opacity="0.72">${turn.map.pin}</text>
+              </svg>
+            </div>
+            <div class="map-card-footer">
+              <a href="${turn.map.url}" target="_blank" rel="noopener noreferrer">Open in OpenStreetMap ↗</a>
+            </div>
+          `;
+          row.appendChild(card);
+        }
+
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "copy-mini";
+        copyBtn.setAttribute("aria-label", "Copy reply");
+        copyBtn.title = "Copy reply";
+        copyBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+        copyBtn.addEventListener("click", () => {
+          if (copyTextSafe(turn.plain)) {
+            copyBtn.classList.add("copied");
+            showStatus("Reply copied to clipboard.");
+            setTimeout(() => copyBtn.classList.remove("copied"), 1400);
+          }
+        });
+        row.appendChild(copyBtn);
+
+        return row;
+      };
+
+      const renderMessages = () => {
+        messagesEl.innerHTML = "";
+        const chat = getActiveChat();
+        if (!chat || chat.turns.length === 0) {
+          shareBtn.hidden = true;
+          if (promptEl.value.trim().length === 0) showBrand();
+          return;
+        }
+
+        hideBrandInstant();
+        shareBtn.hidden = false;
+
+        chat.turns.forEach((turn) => {
+          if (turn.role === "user") {
+            const row = document.createElement("div");
+            row.className = "row user";
+            if (turn.image) {
+              const img = document.createElement("img");
+              img.className = "msg-image";
+              img.src = turn.image;
+              img.alt = "Attached image";
+              row.appendChild(img);
+            }
+            const bubble = document.createElement("div");
+            bubble.className = "msg-text";
+            bubble.textContent = turn.plain;
+            row.appendChild(bubble);
+            messagesEl.appendChild(row);
+          } else {
+            messagesEl.appendChild(buildAssistantNode(turn));
+          }
+        });
+
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      };
+
+      const generateDemoReply = (promptText, attachment) => {
+        const lower = promptText.toLowerCase();
+
+        if (lower.includes("sister nivedita") || lower.includes("where is") || lower.includes("map") || lower.includes("locate")) {
+          return {
+            plain: "Sister Nivedita University (SNU) is located in DG 1/2, Action Area I, New Town, Kolkata, West Bengal 700156.",
+            html: `<p><strong>Sister Nivedita University (SNU)</strong> is located in DG 1/2, Action Area I, New Town, Kolkata, West Bengal 700156.</p><p>Grounded via live geocoding (<code class="inline-code">22.5816, 88.4589</code>) with an embedded monochrome preview below.</p>`,
+            map: {
+              title: "Sister Nivedita University, New Town",
+              coords: "22.5816, 88.4589",
+              pin: "SNU · ACTION AREA I",
+              url: "https://www.openstreetmap.org/?mlat=22.5816&mlon=88.4589#map=15/22.5816/88.4589",
+            },
+          };
+        }
+
+        if (lower.includes("jee") || lower.includes("exam") || lower.includes("update") || lower.includes("news")) {
+          return {
+            plain: "Live Grounding (Dec 30, 2026): NTA JEE Main 2027 Session 1 is scheduled for January 2027, with city intimation slips and admit cards published on jeemain.nta.nic.in.",
+            html: `<p><strong>Live Grounding (Dec 30, 2026):</strong></p><ul><li><strong>JEE Main 2027 Session 1:</strong> Scheduled for January 2027; city intimation slips and admit card updates are tracked directly on <a href="https://jeemain.nta.nic.in" target="_blank" rel="noopener noreferrer">jeemain.nta.nic.in</a>.</li><li><strong>WBJEE &amp; Board Schedules:</strong> Live RSS + Wikipedia grounding checks current official notifications before answering.</li></ul>`,
+          };
+        }
+
+        if (lower.includes("code") || lower.includes("python") || lower.includes("javascript") || lower.includes("function")) {
+          const sample = `def llumen_ground(query: str) -> dict:\n    return {"query": query, "grounded": True, "engine": "LLUMEN AI"}`;
+          return {
+            plain: sample,
+            html: `<p>Here is a clean snippet you can copy with the Liquid Glass button:</p><div class="code-block"><div class="code-header"><span>python</span><button type="button" class="code-copy-btn">Copy</button></div><pre><code>${sample}</code></pre></div>`,
+          };
+        }
+
+        if (attachment) {
+          return {
+            plain: `I received your ${attachment.kind.toUpperCase()} attachment (${attachment.name}) and analyzed it alongside your prompt.`,
+            html: `<p>I received your <strong>${attachment.kind.toUpperCase()}</strong> (<code class="inline-code">${attachment.name}</code>) and analyzed it alongside your prompt.</p><p>In your live Render backend, PDFs are extracted via <code class="inline-code">pypdf</code> and images are routed automatically to vision analysis.</p>`,
+          };
+        }
+
+        return {
+          plain: `LLUMEN AI (Built by FuzzyKernel — Shumaisul Islam & Adrish Mondal) received: "${promptText}". Try asking for a map lookup, latest 2026–2027 exam updates, or a Python code example!`,
+          html: `<p>I am <strong>LLUMEN AI</strong>, built by <strong>FuzzyKernel</strong> (Shumaisul Islam &amp; Adrish Mondal).</p><p>You asked: <em>"${promptText.replace(/</g, "&lt;")}"</em>. Try testing a <strong>map lookup</strong>, <strong>latest exam updates</strong>, or a <strong>code snippet</strong>—or tap the <strong>Mic</strong> button to watch the message bar smoothly morph into the real audio-reactive ECG monitor.</p>`,
+        };
+      };
+
+      const submitUserPrompt = (rawText) => {
+        const text = (rawText || "").trim();
+        if (!text && !pendingAttachment) return;
+
+        if (ecgActive) stopRecording();
+
+        let chat = getActiveChat();
+        if (!chat) {
+          chat = createChat(text ? text.slice(0, 34) : pendingAttachment.name);
+        } else if (chat.turns.length === 0 && text) {
+          chat.title = text.slice(0, 34);
+        }
+
+        const currentAttachment = pendingAttachment;
+        const userPlain = text || `Analyze attached ${currentAttachment.kind}: ${currentAttachment.name}`;
+
+        chat.turns.push({
+          role: "user",
+          plain: userPlain,
+          image: currentAttachment && currentAttachment.kind === "image" ? currentAttachment.previewUrl : null,
+        });
+
+        promptEl.value = "";
+        promptEl.style.height = "auto";
+        pendingAttachment = null;
+        fileInput.value = "";
+        renderAttachments();
+        renderMessages();
+        renderHistoryList();
+
+        const thinkingRow = document.createElement("div");
+        thinkingRow.className = "row assistant";
+        thinkingRow.innerHTML = `
+          <div class="thinking-wrap">
+            <div class="thinking-label">Thinking<span class="thinking-dots"></span></div>
+            <div class="skeleton-stack">
+              <div class="skeleton-line w-92"></div>
+              <div class="skeleton-line w-78"></div>
+              <div class="skeleton-line w-54"></div>
+            </div>
+          </div>
+        `;
+        messagesEl.appendChild(thinkingRow);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+
+        window.setTimeout(() => {
+          const reply = generateDemoReply(userPlain, currentAttachment);
+          chat.turns.push({ role: "assistant", ...reply });
+          renderMessages();
+        }, 620);
+      };
+
+      chatForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        submitUserPrompt(promptEl.value);
+      });
+
+      // Menu controls
+      const closeMenu = () => {
+        menuPopover.hidden = true;
+        menuToggle.setAttribute("aria-expanded", "false");
+      };
+
+      menuToggle.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const nextOpen = menuPopover.hidden;
+        menuPopover.hidden = !nextOpen;
+        menuToggle.setAttribute("aria-expanded", String(nextOpen));
+      });
+
+      document.addEventListener("click", (e) => {
+        if (!menuPopover.hidden && !menuPopover.contains(e.target) && !menuToggle.contains(e.target)) {
+          closeMenu();
+        }
+      });
+
+      const openChatWorkspace = (initialPrompt = "") => {
+        introView.hidden = true;
+        chatShell.hidden = false;
+        baselineHeight = window.innerHeight;
+        syncViewportNow();
+        renderMessages();
+        renderHistoryList();
+
+        if (initialPrompt && initialPrompt.trim()) {
+          submitUserPrompt(initialPrompt);
+        } else {
+          window.setTimeout(() => promptEl.focus(), 60);
+        }
+      };
+
+      const openIntroPage = () => {
+        if (ecgActive) stopRecording();
+        closeMenu();
+        chatShell.hidden = true;
+        introView.hidden = false;
+        syncViewportNow();
+      };
+
+      document.querySelectorAll("[data-open-chat]").forEach((btn) => {
+        btn.addEventListener("click", () => openChatWorkspace(""));
+      });
+
+      document.getElementById("intro-prompt-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const inp = document.getElementById("intro-prompt-input");
+        const val = inp.value.trim();
+        inp.value = "";
+        openChatWorkspace(val);
+      });
+
+      document.querySelectorAll("[data-starter-prompt]").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          openChatWorkspace(chip.getAttribute("data-starter-prompt") || "");
+        });
+      });
+
+      document.getElementById("back-to-intro-btn").addEventListener("click", openIntroPage);
+
+      document.getElementById("new-chat-btn").addEventListener("click", () => {
+        closeMenu();
+        activeChatId = null;
+        promptEl.value = "";
+        renderMessages();
+        renderHistoryList();
+        showBrand();
+      });
+
+      document.getElementById("clear-history-btn").addEventListener("click", () => {
+        closeMenu();
+        chats = [];
+        activeChatId = null;
+        promptEl.value = "";
+        renderMessages();
+        renderHistoryList();
+        showBrand();
+        showStatus("Tab chat history cleared.");
+      });
+
+      shareBtn.addEventListener("click", () => {
+        const chat = getActiveChat();
+        if (!chat || chat.turns.length === 0) return;
+        const transcript = chat.turns
+          .map((t) => `${t.role === "user" ? "You" : "LLUMEN AI"}: ${t.plain}`)
+          .join("\n\n");
+        if (copyTextSafe(`LLUMEN AI Conversation\n\n${transcript}`)) {
+          showStatus("Conversation copied to clipboard.");
+        }
+      });
+
+      // Initialize immediately on load
+      window.addEventListener("load", () => {
+        startHeroWaves();
+        renderHistoryList();
+        syncViewportNow();
+      });
+    })();
+  </script>
 </body>
 </html>
