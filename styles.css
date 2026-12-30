@@ -1297,17 +1297,14 @@ html.dark-mode .map-canvas .leaflet-tile-pane { filter: invert(0.96) contrast(1.
 }
 
 .msg-action-btn {
+  width: 32px;
   height: 32px;
-  padding: 0 11px;
+  padding: 0;
   border-radius: 10px;
   color: var(--muted);
-  font-family: var(--font-body);
-  font-size: 0.76rem;
-  font-weight: 500;
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+  display: grid;
+  place-items: center;
 }
 
 .msg-action-btn:hover {
