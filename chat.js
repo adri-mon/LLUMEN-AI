@@ -4,7 +4,6 @@
  */
 (() => {
   const root = document.documentElement;
-  const introView = document.getElementById("intro-view");
   const chatShell = document.getElementById("chat-shell");
   const chatStage = chatShell ? chatShell.querySelector(".chat-stage") : null;
   const heroBrand = document.getElementById("chat-hero-brand");
@@ -150,20 +149,30 @@
   const stopSandAnimation = () => {
     if (sandRafId) { window.cancelAnimationFrame(sandRafId); sandRafId = 0; }
     sandAnimating = false;
-    if (sandCanvas && sandCtx) { sandCtx.setTransform(1, 0, 0, 1, 0, 0); sandCtx.clearRect(0, 0, sandCanvas.width, sandCanvas.height); sandCanvas.style.display = "none"; }
+    if (sandCanvas && sandCtx) {
+      sandCtx.setTransform(1, 0, 0, 1, 0, 0);
+      sandCtx.clearRect(0, 0, sandCanvas.width, sandCanvas.height);
+      sandCanvas.style.display = "none";
+    }
     heroBrand?.classList.remove("is-sand-animating");
   };
 
   const hideBrandInstant = () => {
-    clearTimeout(restoreTimerId); stopSandAnimation(); brandDismissed = true;
+    clearTimeout(restoreTimerId);
+    stopSandAnimation();
+    brandDismissed = true;
     chatShell.classList.add("has-activity");
-    heroBrand?.classList.add("is-hidden"); heroBrand?.setAttribute("aria-hidden", "true");
+    heroBrand?.classList.add("is-hidden");
+    heroBrand?.setAttribute("aria-hidden", "true");
   };
 
   const showBrand = () => {
-    clearTimeout(restoreTimerId); stopSandAnimation(); brandDismissed = false;
+    clearTimeout(restoreTimerId);
+    stopSandAnimation();
+    brandDismissed = false;
     chatShell.classList.remove("has-activity");
-    heroBrand?.classList.remove("is-hidden", "is-sand-animating"); heroBrand?.setAttribute("aria-hidden", "false");
+    heroBrand?.classList.remove("is-hidden", "is-sand-animating");
+    heroBrand?.setAttribute("aria-hidden", "false");
   };
 
   const buildFallbackGrains = (el, stageRect, count, sizeMin, sizeMax, isDark) => {
@@ -289,7 +298,12 @@
     rafViewportId = 0;
     const chatOpen = isChatVisible();
     root.classList.toggle("chat-open", chatOpen);
-    if (!chatOpen) { root.classList.remove("keyboard-open"); root.style.removeProperty("--vv-height"); root.style.removeProperty("--vv-top"); return; }
+    if (!chatOpen) {
+      root.classList.remove("keyboard-open");
+      root.style.removeProperty("--vv-height");
+      root.style.removeProperty("--vv-top");
+      return;
+    }
     const vv = window.visualViewport;
     if (vv && vv.scale > 1.01) return;
     const height = vv ? Math.round(vv.height) : window.innerHeight;
@@ -298,21 +312,47 @@
     root.style.setProperty("--vv-height", `${height}px`);
     root.style.setProperty("--vv-top", `${offsetTop}px`);
     const inset = Math.max(window.innerHeight, baselineHeight) - height;
-    root.classList.toggle("keyboard-open", window.matchMedia("(pointer: coarse)").matches && (inset > 120 || (document.activeElement === promptEl && inset > 60)));
+    root.classList.toggle(
+      "keyboard-open",
+      window.matchMedia("(pointer: coarse)").matches &&
+        (inset > 120 || (document.activeElement === promptEl && inset > 60))
+    );
     if (window.scrollY !== 0) window.scrollTo(0, 0);
   };
   const scheduleViewportSync = () => { if (!rafViewportId) rafViewportId = window.requestAnimationFrame(syncViewportNow); };
 
+  const IGNORED_BRAND_KEYS = new Set([
+    "Shift", "Control", "Alt", "Meta", "CapsLock", "Tab", "Escape",
+    "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+    "Backspace", "Delete",
+  ]);
+
   const onPromptTyping = (e) => {
     if (!isChatVisible() || messagesEl.children.length > 0) return;
-    if (e?.type === "keydown" && (e.ctrlKey || e.metaKey || e.altKey || ["Shift","Control","Alt","Meta","CapsLock","Tab","Escape","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.key))) return;
+    if (e?.type === "keydown") {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (IGNORED_BRAND_KEYS.has(e.key)) return;
+    }
+    if (e?.type === "beforeinput") {
+      if (String(e.inputType || "").startsWith("delete")) return;
+    }
     if (!brandDismissed && !sandAnimating) triggerBrandSandCollapse(false);
   };
 
   promptEl.addEventListener("keydown", onPromptTyping, { capture: true });
   promptEl.addEventListener("beforeinput", onPromptTyping);
-  promptEl.addEventListener("input", () => { if (promptEl.value.length > 0) onPromptTyping({ type: "input" }); else if (!isComposingText && messagesEl.children.length === 0) showBrand(); });
-  promptEl.addEventListener("compositionstart", () => { isComposingText = true; onPromptTyping({ type: "compositionstart" }); });
+  promptEl.addEventListener("input", () => {
+    if (promptEl.value.trim().length > 0) {
+      onPromptTyping({ type: "input" });
+    } else if (!isComposingText && messagesEl.children.length === 0) {
+      showBrand();
+    }
+  });
+  promptEl.addEventListener("compositionstart", () => { isComposingText = true; });
+  promptEl.addEventListener("compositionupdate", (e) => {
+    isComposingText = Boolean(e.data && e.data.length > 0);
+    if (isComposingText) onPromptTyping({ type: "compositionupdate" });
+  });
   promptEl.addEventListener("compositionend", () => { isComposingText = false; });
 
   new MutationObserver(() => {
@@ -333,7 +373,10 @@
     }));
   });
 
-  if (window.visualViewport) { window.visualViewport.addEventListener("resize", scheduleViewportSync); window.visualViewport.addEventListener("scroll", scheduleViewportSync); }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", scheduleViewportSync);
+    window.visualViewport.addEventListener("scroll", scheduleViewportSync);
+  }
   window.addEventListener("resize", scheduleViewportSync);
 
   // ECG voice monitor
