@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import io
 import json
@@ -8,19 +9,22 @@ import xml.etree.ElementTree as ET
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlparse
 
 import requests
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # 8 MB
-MAX_REQUEST_BODY_BYTES = 5 * 1024 * 1024  # 5 MB JSON request guard
+from geocoding import extract_place_query as _geo_extract_place_query, geocode_place as _geo_geocode_place
+from grounding_prompt import build_grounding_instructions
+
+MAX_UPLOAD_BYTES = 8 * 1024 * 1024
+MAX_REQUEST_BODY_BYTES = 5 * 1024 * 1024
 MAX_PDF_PAGES = 30
 MAX_PDF_CHARS = 20000
 MAX_PROMPT_CHARS = 8000
@@ -29,7 +33,14 @@ MAX_IMAGE_DATA_URL_CHARS = 3_500_000
 RATE_LIMIT_REQUESTS = 20
 RATE_LIMIT_WINDOW_SEC = 60
 
-# Live current affairs / web search configuration
+OPENROUTER_TEXT_MODEL = (
+    os.environ.get("OPENROUTER_TEXT_MODEL", "openrouter/free").strip() or "openrouter/free"
+)
+OPENROUTER_VISION_MODEL = (
+    os.environ.get("OPENROUTER_VISION_MODEL", "nvidia/nemotron-3.5-super-vl:free").strip()
+    or "nvidia/nemotron-3.5-super-vl:free"
+)
+
 IST_TZ = timezone(timedelta(hours=5, minutes=30))
 GOOGLE_NEWS_HL = os.environ.get("GOOGLE_NEWS_HL", "en-IN").strip() or "en-IN"
 GOOGLE_NEWS_GL = os.environ.get("GOOGLE_NEWS_GL", "IN").strip() or "IN"
@@ -39,7 +50,7 @@ MAX_JINA_EXCERPT_CHARS = 900
 MAX_WEB_SNIPPET_CHARS = 500
 MAX_WEB_RESULTS_TOTAL = 8
 
-USER_AGENT = "LLUMEN-AI/1.5 (https://adri-mon.github.io/LLUMEN-AI/)"
+USER_AGENT = "LLUMEN-AI/1.6 (https://adri-mon.github.io/LLUMEN-AI/)"
 
 LIVE_SEARCH_TRIGGERS = (
     "latest", "new update", "update", "updates", "news", "headline", "headlines",
@@ -79,13 +90,6 @@ NEWS_PRIORITY_TRIGGERS = (
     "summit", "isro", "supreme court", "verdict",
 )
 
-LOCATION_PATTERNS = (
-    re.compile(r"\bwhere\s+is\s+(?:the\s+)?(.+?)(?:\s+located|\s+situated|\s+on\s+(?:the\s+)?map)?\s*[?.!]*$", re.IGNORECASE),
-    re.compile(r"\b(?:location|coordinates|address|pin\s*code|lat\s*(?:and|/)\s*lon(?:g|gitude)?)\s+(?:of|for)\s+(?:the\s+)?(.+?)\s*[?.!]*$", re.IGNORECASE),
-    re.compile(r"\b(?:show|find|locate|map)\s+(?:me\s+)?(?:the\s+)?(?:location\s+of\s+)?(.+?)\s+on\s+(?:a\s+|the\s+)?map\s*[?.!]*$", re.IGNORECASE),
-    re.compile(r"\bmap\s+of\s+(.+?)\s*[?.!]*$", re.IGNORECASE),
-)
-
 LIVE_SEARCH_RE = re.compile(
     r"\b(?:" + "|".join(re.escape(term) for term in LIVE_SEARCH_TRIGGERS) + r")\b",
     re.IGNORECASE,
@@ -107,7 +111,7 @@ ALLOWED_IMAGE_PREFIXES = (
     "data:image/gif;base64,",
 )
 
-app = FastAPI(title="LLUMEN AI Backend", version="1.5.0")
+app = FastAPI(title="LLUMEN AI Backend", version="1.6.0")
 
 allowed_origins = [
     o.strip().rstrip("/")
@@ -126,7 +130,7 @@ app.add_middleware(
 
 @app.middleware("http")
 async def security_and_body_size_middleware(request: Request, call_next):
-    if request.method == "POST" and request.url.path == "/api/chat":
+    if request.method == "POST" and request.url.path in ("/api/chat", "/api/chat/stream"):
         content_length = request.headers.get("content-length")
         if content_length:
             try:
@@ -145,7 +149,6 @@ async def security_and_body_size_middleware(request: Request, call_next):
     return response
 
 
-# Pooled HTTP client with bounded retries
 http_session = requests.Session()
 retry_strategy = Retry(
     total=2,
@@ -156,7 +159,7 @@ retry_strategy = Retry(
 adapter = HTTPAdapter(pool_connections=16, pool_maxsize=32, max_retries=retry_strategy)
 http_session.mount("https://", adapter)
 
-# Simple in-memory per-IP sliding window (use Redis for multi-instance scale)
+# Process-local sliding window; move to Redis if scaling across workers/instances.
 _rate_buckets: dict[str, deque[float]] = defaultdict(deque)
 
 
@@ -211,74 +214,26 @@ def is_google_news_redirect(url: str) -> bool:
     return "news.google.com/rss/articles/" in url or "news.google.com/articles/" in url
 
 
-def extract_place_query(prompt_text: str) -> str | None:
-    cleaned = prompt_text.strip()
-    if not cleaned:
-        return None
-    for pattern in LOCATION_PATTERNS:
-        match = pattern.search(cleaned)
-        if match:
-            candidate = clean_inline_text(match.group(1), 160).strip(" ,.;:?!\"'")
-            if len(candidate) >= 2:
-                return candidate
-    return None
-
-
-def fetch_place_location(place_query: str) -> tuple[str, dict[str, Any] | None]:
-    """Looks up a place via Nominatim (zero-key), with optional Geoapify fallback."""
-    cleaned = clean_inline_text(place_query, 160)
-    if not cleaned:
-        return "", None
-
+def extract_domain(url: str) -> str:
     try:
-        res = http_session.get(
-            "https://nominatim.openstreetmap.org/search",
-            params={"q": cleaned, "format": "json", "limit": 1},
-            headers={"User-Agent": USER_AGENT},
-            timeout=(3, 6),
-        )
-        res.raise_for_status()
-        hits = res.json() or []
-        if hits:
-            top = hits[0]
-            name = clean_inline_text(top.get("display_name") or cleaned, 220)
-            lat = float(top["lat"])
-            lon = float(top["lon"])
-            osm_url = f"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=15/{lat}/{lon}"
-            line = f"- [Location | OSM] {name}: lat {lat:.6f}, lon {lon:.6f} ({osm_url})"
-            return line, {"name": name, "lat": lat, "lon": lon, "osm_url": osm_url}
-    except Exception as exc:
-        print(f"[LLUMEN] Nominatim skipped: {type(exc).__name__}")
+        host = (urlparse(url).hostname or "").lower()
+        return host[4:] if host.startswith("www.") else host
+    except Exception:
+        return ""
 
-    api_key = os.environ.get("GEOAPIFY_API_KEY", "").strip()
-    if not api_key:
+
+async def fetch_place_location(place_query: str) -> tuple[str, dict[str, Any] | None]:
+    loc = await _geo_geocode_place(place_query)
+    if not loc:
         return "", None
-    try:
-        res = http_session.get(
-            "https://api.geoapify.com/v1/geocode/search",
-            params={"text": cleaned, "limit": 1, "apiKey": api_key},
-            timeout=(3, 6),
-        )
-        res.raise_for_status()
-        features = res.json().get("features") or []
-        if not features:
-            return "", None
-        props = features[0].get("properties") or {}
-        if props.get("lat") is None or props.get("lon") is None:
-            return "", None
-        name = clean_inline_text(props.get("formatted") or cleaned, 220)
-        lat = float(props["lat"])
-        lon = float(props["lon"])
-        osm_url = f"https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=15/{lat}/{lon}"
-        line = f"- [Location | Geoapify] {name}: lat {lat:.6f}, lon {lon:.6f} ({osm_url})"
-        return line, {"name": name, "lat": lat, "lon": lon, "osm_url": osm_url}
-    except Exception as exc:
-        print(f"[LLUMEN] Geoapify skipped: {type(exc).__name__}")
-        return "", None
+    line = (
+        f"- [Location | OSM] {loc['name']}: "
+        f"lat {loc['lat']:.6f}, lon {loc['lon']:.6f} ({loc['osm_url']})"
+    )
+    return line, loc
 
 
 def extract_grounded_sources(entries: list[str], limit: int = 6) -> list[dict[str, str]]:
-    """Extracts deduplicated (title, url) references directly from fetched web entries."""
     sources: list[dict[str, str]] = []
     seen_urls: set[str] = set()
     pattern = re.compile(r"^- \[(?P<tag>[^\]]+)\]\s+(?P<rest>.+?)\s+\((?P<url>https?://[^)\s]+)\)$")
@@ -294,11 +249,9 @@ def extract_grounded_sources(entries: list[str], limit: int = 6) -> list[dict[st
 
         rest = match.group("rest").strip()
         tag = match.group("tag").strip()
-        if tag.startswith("Reader Excerpt"):
-            title = "Article Excerpt"
-        else:
-            title = rest.split(":", 1)[0].strip() or tag
-        sources.append({"title": title[:160], "url": url})
+        title = "Article Excerpt" if tag.startswith("Reader Excerpt") else (rest.split(":", 1)[0].strip() or tag)
+        domain = "news.google.com" if is_google_news_redirect(url) else extract_domain(url)
+        sources.append({"title": title[:160], "url": url, "domain": domain})
         if len(sources) >= limit:
             break
     return sources
@@ -335,8 +288,7 @@ def build_search_query(prompt_text: str, current_year: str, month_year: str) -> 
         cleaned = cleaned[:160].rsplit(" ", 1)[0]
 
     lower = cleaned.lower()
-    has_year = bool(re.search(r"\b20\d{2}\b", lower))
-    if not has_year:
+    if not re.search(r"\b20\d{2}\b", lower):
         if any(k in lower for k in ("current affairs", "today's news", "todays news", "latest news", "headlines")):
             cleaned = f"{cleaned} {month_year}"
         elif any(k in lower for k in ("latest", "new update", "today", "recent", "news", "current")):
@@ -345,7 +297,6 @@ def build_search_query(prompt_text: str, current_year: str, month_year: str) -> 
 
 
 def fetch_google_news_rss(query: str, max_results: int = 6) -> tuple[list[str], str]:
-    """Primary 100% free, zero-key India-regional news feed; returns (entries, first_direct_url)."""
     entries: list[str] = []
     first_direct_url = ""
     try:
@@ -354,11 +305,7 @@ def fetch_google_news_rss(query: str, max_results: int = 6) -> tuple[list[str], 
             f"q={quote_plus(query)}&hl={quote_plus(GOOGLE_NEWS_HL)}"
             f"&gl={quote_plus(GOOGLE_NEWS_GL)}&ceid={quote_plus(GOOGLE_NEWS_CEID)}"
         )
-        res = http_session.get(
-            rss_url,
-            headers={"User-Agent": USER_AGENT},
-            timeout=(3, 6),
-        )
+        res = http_session.get(rss_url, headers={"User-Agent": USER_AGENT}, timeout=(3, 6))
         res.raise_for_status()
         root = ET.fromstring(res.text)
         items = root.findall("./channel/item")[:max_results]
@@ -390,13 +337,9 @@ def fetch_google_news_rss(query: str, max_results: int = 6) -> tuple[list[str], 
 
 
 def fetch_jina_reader_excerpt(target_url: str) -> str:
-    """Fetches clean Markdown from r.jina.ai for extra context on a single top URL."""
     if not target_url or not is_safe_http_url(target_url) or is_google_news_redirect(target_url):
         return ""
-    headers = {
-        "User-Agent": USER_AGENT,
-        "X-Return-Format": "markdown",
-    }
+    headers = {"User-Agent": USER_AGENT, "X-Return-Format": "markdown"}
     jina_key = os.environ.get("JINA_API_KEY", "").strip()
     if jina_key:
         headers["Authorization"] = f"Bearer {jina_key}"
@@ -409,26 +352,17 @@ def fetch_jina_reader_excerpt(target_url: str) -> str:
         )
         res.raise_for_status()
         excerpt = clean_inline_text(res.text, MAX_JINA_EXCERPT_CHARS)
-        if not excerpt:
-            return ""
-        return f"- [Reader Excerpt] {excerpt} ({target_url})"
+        return f"- [Reader Excerpt] {excerpt} ({target_url})" if excerpt else ""
     except Exception as exc:
         print(f"[LLUMEN] Jina Reader skipped: {type(exc).__name__}")
         return ""
 
 
 def fetch_wikipedia_fallback(query: str) -> list[str]:
-    """Zero-key Wikipedia fallback for officeholders, institutions, and factual lookups."""
     try:
         search_res = http_session.get(
             "https://en.wikipedia.org/w/api.php",
-            params={
-                "action": "query",
-                "list": "search",
-                "srsearch": query,
-                "format": "json",
-                "srlimit": 3,
-            },
+            params={"action": "query", "list": "search", "srsearch": query, "format": "json", "srlimit": 3},
             headers={"User-Agent": USER_AGENT},
             timeout=(3, 6),
         )
@@ -471,7 +405,6 @@ def fetch_live_web_context(
     month_year: str,
     max_news: int = 6,
 ) -> tuple[str, int, list[dict[str, str]]]:
-    """Fetches recent events via Google News RSS + optional Jina Reader, with Wikipedia fallback."""
     query = build_search_query(prompt_text, current_year, month_year)
     if not query:
         return "", 0, []
@@ -494,7 +427,6 @@ def fetch_live_web_context(
 
     final_entries = entries[:MAX_WEB_RESULTS_TOTAL]
     grounded_sources = extract_grounded_sources(final_entries)
-    print(f"[LLUMEN] search query={query!r} count={len(final_entries)}")
     combined = sanitize_tag_content("\n".join(final_entries), "UNTRUSTED_WEB_RESULTS")
     return combined, len(final_entries), grounded_sources
 
@@ -527,7 +459,6 @@ def health() -> dict[str, Any]:
 @app.post("/api/attach")
 async def attach_file(request: Request, file: UploadFile = File(...)) -> dict[str, str]:
     check_rate_limit(get_client_ip(request))
-
     raw = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(raw) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="File exceeds 8 MB limit.")
@@ -542,8 +473,7 @@ async def attach_file(request: Request, file: UploadFile = File(...)) -> dict[st
             raise HTTPException(status_code=400, detail="Invalid PDF file.")
         try:
             reader = PdfReader(io.BytesIO(raw))
-            pages = reader.pages[:MAX_PDF_PAGES]
-            chunks = [p.extract_text() or "" for p in pages]
+            chunks = [p.extract_text() or "" for p in reader.pages[:MAX_PDF_PAGES]]
             text = "\n".join(chunks).strip()
             if len(text) > MAX_PDF_CHARS:
                 text = text[:MAX_PDF_CHARS] + "\n... [Truncated]"
@@ -562,10 +492,7 @@ async def attach_file(request: Request, file: UploadFile = File(...)) -> dict[st
     raise HTTPException(status_code=415, detail="Unsupported file type. Use PDF, PNG, JPG, WEBP, or GIF.")
 
 
-@app.post("/api/chat")
-def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
-    check_rate_limit(get_client_ip(request))
-
+async def _prepare_chat_context(payload: ChatRequest) -> dict[str, Any]:
     api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     if not api_key:
         raise HTTPException(status_code=503, detail="Service configuration error.")
@@ -575,17 +502,16 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
     if payload.image_data_url and not has_image:
         raise HTTPException(status_code=400, detail="Unsupported image data URL.")
 
+    has_pdf = bool(payload.document_context.strip())
     dt = get_live_datetime_context()
 
-    # Optional place/location lookup for map preview card
     location_line = ""
     location_data: dict[str, Any] | None = None
     if not has_image and payload.web_search:
-        place_query = extract_place_query(payload.message)
+        place_query = _geo_extract_place_query(payload.message)
         if place_query:
-            location_line, location_data = fetch_place_location(place_query)
+            location_line, location_data = await fetch_place_location(place_query)
 
-    # Fetch live current affairs via Google News RSS + optional Jina Reader + Wikipedia fallback
     live_web_context = ""
     web_sources_count = 0
     grounded_sources: list[dict[str, str]] = []
@@ -600,8 +526,22 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
         live_web_context = f"{location_line}\n{live_web_context}".strip()
         web_sources_count += 1
         if location_data:
-            grounded_sources.insert(0, {"title": location_data["name"][:160], "url": location_data["osm_url"]})
+            grounded_sources.insert(
+                0,
+                {
+                    "title": location_data["name"][:160],
+                    "url": location_data["osm_url"],
+                    "domain": "openstreetmap.org",
+                },
+            )
             grounded_sources = grounded_sources[:6]
+
+    grounding_notes = build_grounding_instructions(
+        has_sources=bool(grounded_sources),
+        has_location=bool(location_data),
+        has_pdf=has_pdf,
+        has_image=has_image,
+    )
 
     system_instruction = (
         f"CURRENT DATE & TIME: {dt['ist_full']} ({dt['utc_full']}).\n"
@@ -612,7 +552,8 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
         "- Whenever <UNTRUSTED_WEB_RESULTS> are provided below, base your facts, dates, news, locations, and current affairs strictly on those live results and the CURRENT DATE & TIME above.\n"
         "- Whenever you mention an official portal, documentation page, map link, or source URL, format it as a clickable Markdown link [Source Name](https://...) instead of plain text, and end with a concise `Sources:` list using only the exact URLs present in those results.\n"
         "- Never invent, guess, or modify URLs. Omit reference links for general/timeless answers where no web source was used.\n"
-        "- If live web results returned nothing, state plainly that live search returned no results right now rather than guessing from outdated memory.\n\n"
+        "- If live web results returned nothing, state plainly that live search returned no results right now rather than guessing from outdated memory.\n"
+        f"{grounding_notes}\n\n"
         "CRITICAL IDENTITY RULES (NEVER BREAK THESE):\n"
         "- Your name is strictly LLUMEN AI.\n"
         "- You are a project under FuzzyKernel.\n"
@@ -630,7 +571,7 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
             f"</UNTRUSTED_WEB_RESULTS>"
         )
 
-    if payload.document_context.strip():
+    if has_pdf:
         safe_doc = sanitize_tag_content(payload.document_context.strip(), "UNTRUSTED_DOCUMENT")
         system_instruction += f"\n\n<UNTRUSTED_DOCUMENT>\n{safe_doc}\n</UNTRUSTED_DOCUMENT>"
 
@@ -647,41 +588,61 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
             {"type": "text", "text": payload.message.strip()},
             {"type": "image_url", "image_url": {"url": image_url}},
         ]
-        model_name = "openrouter/free"
+        model_name = OPENROUTER_VISION_MODEL
         request_body: dict[str, Any] = {
             "model": model_name,
             "messages": messages + [{"role": "user", "content": user_content}],
         }
     else:
-        user_content = payload.message.strip()
-        model_name = "nvidia/nemotron-3.5-super-vl:free"
+        model_name = OPENROUTER_TEXT_MODEL
         request_body = {
             "model": model_name,
-            "messages": messages + [{"role": "user", "content": user_content}],
+            "messages": messages + [{"role": "user", "content": payload.message.strip()}],
             "reasoning": {"enabled": True},
         }
+
+    meta = {
+        "grounded": web_sources_count > 0,
+        "pdf": has_pdf,
+        "image": has_image,
+        "geocoded": location_data is not None,
+    }
+    return {
+        "api_key": api_key,
+        "request_body": request_body,
+        "sources": grounded_sources,
+        "location": location_data,
+        "meta": meta,
+        "web_sources_count": web_sources_count,
+    }
+
+
+@app.post("/api/chat")
+async def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
+    check_rate_limit(get_client_ip(request))
+    ctx = await _prepare_chat_context(payload)
 
     try:
         res = http_session.post(
             "https://openrouter.ai/api/v1/chat/completions",
             headers={
-                "Authorization": f"Bearer {api_key}",
+                "Authorization": f"Bearer {ctx['api_key']}",
                 "Content-Type": "application/json",
             },
-            data=json.dumps(request_body),
+            data=json.dumps(ctx["request_body"]),
             timeout=(10, 45),
         )
         res.raise_for_status()
         data = res.json()
         choice = data["choices"][0]["message"]
-        reply_text = choice.get("content") or ""
         return {
-            "reply": reply_text,
-            "sources": grounded_sources,
-            "location": location_data,
+            "reply": choice.get("content") or "",
+            "sources": ctx["sources"],
+            "location": ctx["location"],
+            "meta": ctx["meta"],
             "reasoning_details": choice.get("reasoning_details"),
-            "used_web_search": web_sources_count > 0,
-            "web_sources_count": web_sources_count,
+            "used_web_search": ctx["meta"]["grounded"],
+            "web_sources_count": ctx["web_sources_count"],
         }
     except requests.HTTPError as exc:
         status_code = exc.response.status_code if exc.response else "unknown"
@@ -690,3 +651,62 @@ def chat(request: Request, payload: ChatRequest) -> dict[str, Any]:
     except Exception as exc:
         print(f"[LLUMEN] Chat error: {type(exc).__name__}")
         raise HTTPException(status_code=502, detail="Unable to reach the model right now.")
+
+
+@app.post("/api/chat/stream")
+async def chat_stream(request: Request, payload: ChatRequest) -> StreamingResponse:
+    check_rate_limit(get_client_ip(request))
+    ctx = await _prepare_chat_context(payload)
+
+    async def event_generator():
+        yield (
+            json.dumps(
+                {
+                    "location": ctx["location"],
+                    "sources": ctx["sources"],
+                    "meta": ctx["meta"],
+                }
+            )
+            + "\n"
+        )
+        stream_body = dict(ctx["request_body"])
+        stream_body["stream"] = True
+
+        try:
+            with http_session.post(
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {ctx['api_key']}",
+                    "Content-Type": "application/json",
+                },
+                data=json.dumps(stream_body),
+                stream=True,
+                timeout=(10, 60),
+            ) as upstream:
+                upstream.raise_for_status()
+                for raw_line in upstream.iter_lines(decode_unicode=True):
+                    if await request.is_disconnected():
+                        return
+                    if not raw_line or not raw_line.startswith("data: "):
+                        continue
+                    payload_str = raw_line[6:].strip()
+                    if payload_str == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(payload_str)
+                        delta = (
+                            (chunk.get("choices") or [{}])[0]
+                            .get("delta", {})
+                            .get("content")
+                        )
+                        if delta:
+                            yield json.dumps({"delta": delta}) + "\n"
+                    except Exception:
+                        continue
+            yield "[DONE]\n"
+        except Exception as exc:
+            print(f"[LLUMEN] Stream error: {type(exc).__name__}")
+            yield json.dumps({"error": "Unable to reach the model right now."}) + "\n"
+            yield "[DONE]\n"
+
+    return StreamingResponse(event_generator(), media_type="application/x-ndjson")
