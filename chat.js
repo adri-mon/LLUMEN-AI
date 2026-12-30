@@ -1,9 +1,10 @@
 /**
- * LLUMEN AI — Chat Viewport Lock, Mobile Keyboard Docking & 0.94s Sand-Gravity Brand Collapse
- * Save in repo root as exact filename: chat-ui.js
+ * LLUMEN AI — Chat Viewport Lock, Mobile Keyboard Docking,
+ * 0.94s Sand-Gravity Brand Collapse, Magnetic Snap Audio & ECG Monitor
  */
 (() => {
   const root = document.documentElement;
+  const introView = document.getElementById("intro-view");
   const chatShell = document.getElementById("chat-shell");
   const chatStage = chatShell ? chatShell.querySelector(".chat-stage") : null;
   const heroBrand = document.getElementById("chat-hero-brand");
@@ -21,6 +22,29 @@
   let rafViewportId = 0;
   let baselineHeight = window.innerHeight;
   let isComposingText = false;
+
+  // Ensure intro reveals are visible immediately and stay revealed on scroll
+  const markIntroRevealsVisible = () => {
+    document.querySelectorAll("[data-reveal]").forEach((el) => {
+      el.classList.add("is-visible");
+    });
+  };
+  markIntroRevealsVisible();
+
+  if (introView && "IntersectionObserver" in window) {
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-visible");
+            io.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.05, rootMargin: "0px 0px 120px 0px" }
+    );
+    document.querySelectorAll("[data-reveal]").forEach((el) => io.observe(el));
+  }
 
   // Sand-gravity physics state
   let sandCanvas = null;
@@ -103,10 +127,6 @@
     }
   };
 
-  /**
-   * Measures every character glyph box with Range API, compensating for CSS
-   * letter-spacing so the DOM-to-Canvas handoff has zero horizontal shift.
-   */
   const measureCharacterBoxes = (el, stageRect) => {
     const boxes = [];
     const cs = window.getComputedStyle(el);
@@ -142,11 +162,6 @@
     return boxes;
   };
 
-  /**
-   * Converts the rendered heading text into hundreds of fine sand-grain particles
-   * with mineral shade variation. Includes a guaranteed glyph-box fallback if a
-   * privacy shield restricts canvas pixel readback.
-   */
   const sampleElementGrains = (el, stageRect, sampleScale, sizeMin, sizeMax, isDark) => {
     const cs = window.getComputedStyle(el);
     const [baseR, baseG, baseB] = parseCssColor(cs.color, isDark);
@@ -193,20 +208,15 @@
 
         if (bw > 0 && bh > 0) {
           const img = octx.getImageData(x0, y0, bw, bh).data;
-          // Target ~2 CSS px spacing between grains for crisp visible sand
           const step = Math.max(1, Math.round(1.9 * sampleScale));
 
           for (let py = 0; py < bh; py += step) {
             for (let px = 0; px < bw; px += step) {
               const idx = (py * bw + px) * 4;
               const a = img[idx + 3];
-              // Threshold 64 safely ignores anti-aliasing fringe and privacy-shield noise
               if (a < 64) continue;
 
               const shadeShift = (Math.random() - 0.45) * (isDark ? 64 : 88);
-              const r = clampByte(baseR + shadeShift);
-              const g = clampByte(baseG + shadeShift * 0.96);
-              const b = clampByte(baseB + shadeShift * 0.88);
               const normY = py / Math.max(1, bh);
 
               particles.push({
@@ -215,9 +225,9 @@
                 vx: (Math.random() - 0.5) * 56,
                 vy: 24 + Math.random() * 56,
                 size: sizeMin + Math.random() * (sizeMax - sizeMin),
-                r,
-                g,
-                b,
+                r: clampByte(baseR + shadeShift),
+                g: clampByte(baseG + shadeShift * 0.96),
+                b: clampByte(baseB + shadeShift * 0.88),
                 baseAlpha: Math.min(1, (a / 255) * (0.85 + Math.random() * 0.15)),
                 normY,
                 bounces: 0,
@@ -230,11 +240,8 @@
           }
         }
       }
-    } catch (_) {
-      // Fallback below handles restricted canvas environments
-    }
+    } catch (_) {}
 
-    // Guaranteed fallback: synthesize crisp sand grains inside each measured character box
     if (particles.length < 30) {
       const targetBoxes =
         boxes.length > 0
@@ -282,14 +289,6 @@
     return particles;
   };
 
-  /**
-   * Two-Phase Sand-Gravity Collapse (0.94s total — wraps up inside 0.5-1.0s):
-   *  Phase 1 (0.00s -> 0.42s): "LLUMEN AI" shatters into loose sand grains and falls
-   *    under sudden gravity, pouring onto and piling into granular sand dunes directly
-   *    above "BUILT BY FUZZYKERNEL" (which visibly sags under the sand's weight).
-   *  Phase 2 (0.42s -> 0.94s): "BUILT BY FUZZYKERNEL" breaks into sand too; both
-   *    drop downward together under strong gravity and dissolve completely away.
-   */
   const triggerBrandSandCollapse = () => {
     clearTimeout(restoreTimerId);
     if (brandDismissed || sandAnimating) return;
@@ -318,7 +317,6 @@
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const isDark = root.classList.contains("dark-mode");
 
-    // Sample both headings into sand grains BEFORE hiding DOM text
     const titleGrains = sampleElementGrains(brandTitle, stageRect, 1.5, 1.75, 2.75, isDark);
     const subGrains = sampleElementGrains(brandSub, stageRect, 2.0, 1.15, 1.85, isDark);
 
@@ -333,13 +331,12 @@
     const subRight = subRect.right - stageRect.left + 18;
     const shelfY = subRect.top - stageRect.top - 2;
 
-    const COLLAPSE_AT = 0.42; // 420ms: BUILT BY FUZZYKERNEL gives way under the sand
-    const FADE_START = 0.52;  // 520ms: falling grains begin dissolving
-    const DURATION = 0.94;    // 940ms: completely vanished (strictly within 0.5-1.0s)
+    const COLLAPSE_AT = 0.42;
+    const FADE_START = 0.52;
+    const DURATION = 0.94;
 
     for (let i = 0; i < titleGrains.length; i++) {
       const p = titleGrains[i];
-      // Bottom of LLUMEN AI crumbles first so you see a real sand cascade pouring down
       p.releaseAt = (1 - p.normY) * 0.08 + Math.random() * 0.035;
     }
 
@@ -351,7 +348,6 @@
       p.vy = 35 + Math.random() * 85;
     }
 
-    // 1D sand-dune heightmap along BUILT BY FUZZYKERNEL
     const BIN_SIZE = 3;
     const numBins = Math.ceil(W / BIN_SIZE) + 2;
     const pileBins = new Float32Array(numBins);
@@ -360,7 +356,6 @@
     canvas.height = Math.round(H * dpr);
     canvas.style.display = "block";
 
-    // Zero-flicker handoff from DOM text to canvas sand grains
     brandDismissed = true;
     sandAnimating = true;
     heroBrand.classList.add("is-sand-animating", "is-hidden");
@@ -392,7 +387,6 @@
       sandCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       sandCtx.clearRect(0, 0, W, H);
 
-      // Phase 2 trigger: break the shelf under the piled sand
       if (!shelfBroken && elapsed >= COLLAPSE_AT) {
         shelfBroken = true;
         for (let i = 0; i < titleGrains.length; i++) {
@@ -407,11 +401,9 @@
         }
       }
 
-      // Noticeable downward sag on BUILT BY FUZZYKERNEL as LLUMEN AI sand lands on it
       impactImpulse *= 0.88;
       const subSagY = !shelfBroken ? Math.min(5.0, impactImpulse * 0.16) : 0;
 
-      // 1. Update & draw LLUMEN AI sand grains
       for (let i = 0; i < titleGrains.length; i++) {
         const p = titleGrains[i];
 
@@ -423,7 +415,6 @@
               p.x += p.vx * dt;
               p.y += p.vy * dt;
 
-              // Land & pile into dunes right above BUILT BY FUZZYKERNEL
               if (p.x >= subLeft && p.x <= subRight) {
                 const bin = Math.max(0, Math.min(numBins - 1, Math.floor(p.x / BIN_SIZE)));
                 const surfaceY = shelfY + subSagY - pileBins[bin];
@@ -449,7 +440,6 @@
               p.y += subSagY * 0.06;
             }
           } else {
-            // Phase 2: Strong gravity fall + sand scatter
             p.vy += 2450 * p.gravityScale * dt;
             p.vx *= 0.992;
             p.x += p.vx * dt;
@@ -474,7 +464,6 @@
         }
       }
 
-      // 2. Update & draw BUILT BY FUZZYKERNEL grains
       for (let i = 0; i < subGrains.length; i++) {
         const p = subGrains[i];
         let drawY = p.y;
@@ -511,16 +500,12 @@
     const hasTyped = promptEl.value.trim().length > 0 || isComposingText;
 
     if (hasMessages) {
-      if (!brandDismissed && !sandAnimating) {
-        hideBrandInstant();
-      }
+      if (!brandDismissed && !sandAnimating) hideBrandInstant();
       return;
     }
 
     if (hasTyped) {
-      if (!brandDismissed && !sandAnimating) {
-        triggerBrandSandCollapse();
-      }
+      if (!brandDismissed && !sandAnimating) triggerBrandSandCollapse();
       return;
     }
 
@@ -539,12 +524,6 @@
     }
   };
 
-  /**
-   * Lock the chat workspace strictly to the live Visual Viewport so:
-   *  - Desktop: search bar stays fixed at the bottom while only #messages scrolls.
-   *  - Mobile: search bar slides up/down strictly with the virtual keyboard
-   *    and never scrolls while reading answers.
-   */
   const syncViewportNow = () => {
     rafViewportId = 0;
     const chatOpen = isChatVisible();
@@ -564,9 +543,7 @@
     const height = vv ? Math.round(vv.height) : window.innerHeight;
     const offsetTop = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
 
-    if (height > baselineHeight) {
-      baselineHeight = height;
-    }
+    if (height > baselineHeight) baselineHeight = height;
 
     root.style.setProperty("--vv-height", `${height}px`);
     root.style.setProperty("--vv-top", `${offsetTop}px`);
@@ -580,10 +557,7 @@
         (document.activeElement === promptEl && keyboardInset > 60));
     root.classList.toggle("keyboard-open", keyboardOpen);
 
-    if (window.scrollY !== 0) {
-      window.scrollTo(0, 0);
-    }
-
+    if (window.scrollY !== 0) window.scrollTo(0, 0);
     if (wasNearBottom && messagesEl.children.length > 0) {
       messagesEl.scrollTop = messagesEl.scrollHeight;
     }
@@ -594,7 +568,6 @@
     rafViewportId = window.requestAnimationFrame(syncViewportNow);
   };
 
-  // Trigger sand collapse immediately on ANY keyboard tap inside #prompt
   const onAnyKeyboardTap = (e) => {
     if (brandDismissed || sandAnimating) return;
     if (e.type === "keydown") {
@@ -622,15 +595,10 @@
     isComposingText = false;
   });
   promptEl.addEventListener("input", () => {
-    if (promptEl.value.length > 0) {
-      triggerBrandSandCollapse();
-    } else {
-      isComposingText = false;
-    }
+    if (promptEl.value.length > 0) triggerBrandSandCollapse();
+    else isComposingText = false;
   });
-  promptEl.addEventListener("paste", () => {
-    triggerBrandSandCollapse();
-  });
+  promptEl.addEventListener("paste", () => triggerBrandSandCollapse());
 
   promptEl.addEventListener("focus", () => {
     clearTimeout(restoreTimerId);
@@ -649,9 +617,7 @@
   if (chatForm) {
     chatForm.addEventListener("submit", () => {
       isComposingText = false;
-      if (!brandDismissed && !sandAnimating) {
-        triggerBrandSandCollapse();
-      }
+      if (!brandDismissed && !sandAnimating) triggerBrandSandCollapse();
     });
     chatForm.addEventListener("reset", () => {
       isComposingText = false;
@@ -683,6 +649,9 @@
 
   const shellObserver = new MutationObserver(() => {
     baselineHeight = window.innerHeight;
+    if (!chatShell.hidden) {
+      markIntroRevealsVisible();
+    }
     if (isChatVisible() && messagesEl.children.length === 0 && promptEl.value.trim().length === 0) {
       showBrand();
     } else {
@@ -703,11 +672,8 @@
   });
 
   // =========================================================
-  // 3. INTRO PAGE MAGNETIC ATTACHMENT ("CHUKKED") SOUND — BUTTONS ONLY
-  //    Strictly plays on clickable buttons inside #intro-view.
-  //    Touch-scrolling or tapping blank background stays 100% silent.
+  // Magnetic Attachment ("chukked") Sound on Intro Buttons
   // =========================================================
-  const introView = document.getElementById("intro-view");
   const INTRO_CLICKABLE_SELECTOR =
     'button, [role="button"], [role="switch"], [role="tab"], .mock-map-foot a';
 
@@ -720,14 +686,12 @@
     if (!AudioCtx) return null;
     if (!magnetAudioCtx || magnetAudioCtx.state === "closed") {
       magnetAudioCtx = new AudioCtx();
-      // Pre-build a soft 24ms decaying impulse burst for magnetic contact texture
       const sr = magnetAudioCtx.sampleRate;
       const len = Math.max(1, Math.floor(sr * 0.024));
       magnetNoiseBuf = magnetAudioCtx.createBuffer(1, len, sr);
       const data = magnetNoiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) {
-        const env = Math.exp(-i / (sr * 0.0032));
-        data[i] = (Math.random() * 2 - 1) * env;
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (sr * 0.0032));
       }
     }
     if (magnetAudioCtx.state === "suspended") {
@@ -736,13 +700,6 @@
     return magnetAudioCtx;
   };
 
-  /**
-   * Synthesizes a soft, pleasant magnetic attachment snap ("chukked"):
-   *   1) Warm low-mid magnetic body pull ("chu-")
-   *   2) Cushioned ceramic/metal shell resonance
-   *   3) 13ms-delayed soft settle latch ("-kked")
-   * Filtered through a 2.4 kHz lowpass so it feels tactile and never harsh.
-   */
   const playMagneticSnap = () => {
     const nowMs = performance.now();
     if (nowMs - lastMagnetMs < 45) return;
@@ -752,8 +709,6 @@
     if (!ctx || !magnetNoiseBuf) return;
 
     const now = ctx.currentTime;
-
-    // Warm master smoothing bus (removes any sharp/harsh clickiness)
     const master = ctx.createGain();
     master.gain.setValueAtTime(0.62, now);
 
@@ -761,101 +716,53 @@
     warmth.type = "lowpass";
     warmth.frequency.setValueAtTime(2400, now);
     warmth.Q.setValueAtTime(0.7, now);
-
     master.connect(warmth);
     warmth.connect(ctx.destination);
 
-    // Layer 1: Warm low-mid magnetic pull thump ("chu-")
     const thumpOsc = ctx.createOscillator();
     thumpOsc.type = "sine";
     thumpOsc.frequency.setValueAtTime(380, now);
     thumpOsc.frequency.exponentialRampToValueAtTime(115, now + 0.036);
-
     const thumpGain = ctx.createGain();
     thumpGain.gain.setValueAtTime(0.0001, now);
     thumpGain.gain.linearRampToValueAtTime(0.42, now + 0.003);
     thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.044);
-
     thumpOsc.connect(thumpGain);
     thumpGain.connect(master);
     thumpOsc.start(now);
     thumpOsc.stop(now + 0.048);
 
-    // Layer 2: Soft cushioned housing resonance
     const bodyOsc = ctx.createOscillator();
     bodyOsc.type = "triangle";
     bodyOsc.frequency.setValueAtTime(840, now);
     bodyOsc.frequency.exponentialRampToValueAtTime(260, now + 0.022);
-
     const bodyGain = ctx.createGain();
     bodyGain.gain.setValueAtTime(0.0001, now);
     bodyGain.gain.linearRampToValueAtTime(0.16, now + 0.002);
     bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.026);
-
     bodyOsc.connect(bodyGain);
     bodyGain.connect(master);
     bodyOsc.start(now);
     bodyOsc.stop(now + 0.03);
 
-    // Subtle soft contact air puff
-    const puffSrc = ctx.createBufferSource();
-    puffSrc.buffer = magnetNoiseBuf;
-
-    const puffFilter = ctx.createBiquadFilter();
-    puffFilter.type = "bandpass";
-    puffFilter.frequency.setValueAtTime(1150, now);
-    puffFilter.Q.setValueAtTime(1.5, now);
-
-    const puffGain = ctx.createGain();
-    puffGain.gain.setValueAtTime(0.18, now);
-    puffGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.016);
-
-    puffSrc.connect(puffFilter);
-    puffFilter.connect(puffGain);
-    puffGain.connect(master);
-    puffSrc.start(now);
-    puffSrc.stop(now + 0.02);
-
-    // Layer 3: 13ms-delayed magnetic settle latch ("-kked")
     const tLatch = now + 0.013;
-
     const latchNoise = ctx.createBufferSource();
     latchNoise.buffer = magnetNoiseBuf;
-
     const latchFilter = ctx.createBiquadFilter();
     latchFilter.type = "bandpass";
     latchFilter.frequency.setValueAtTime(1450, tLatch);
     latchFilter.Q.setValueAtTime(2.2, tLatch);
-
-    const latchNoiseGain = ctx.createGain();
-    latchNoiseGain.gain.setValueAtTime(0.24, tLatch);
-    latchNoiseGain.gain.exponentialRampToValueAtTime(0.0001, tLatch + 0.015);
-
+    const latchGain = ctx.createGain();
+    latchGain.gain.setValueAtTime(0.24, tLatch);
+    latchGain.gain.exponentialRampToValueAtTime(0.0001, tLatch + 0.015);
     latchNoise.connect(latchFilter);
-    latchFilter.connect(latchNoiseGain);
-    latchNoiseGain.connect(master);
+    latchFilter.connect(latchGain);
+    latchGain.connect(master);
     latchNoise.start(tLatch);
     latchNoise.stop(tLatch + 0.02);
-
-    const latchOsc = ctx.createOscillator();
-    latchOsc.type = "sine";
-    latchOsc.frequency.setValueAtTime(1260, tLatch);
-    latchOsc.frequency.exponentialRampToValueAtTime(510, tLatch + 0.014);
-
-    const latchOscGain = ctx.createGain();
-    latchOscGain.gain.setValueAtTime(0.0001, tLatch);
-    latchOscGain.gain.linearRampToValueAtTime(0.15, tLatch + 0.002);
-    latchOscGain.gain.exponentialRampToValueAtTime(0.0001, tLatch + 0.018);
-
-    latchOsc.connect(latchOscGain);
-    latchOscGain.connect(master);
-    latchOsc.start(tLatch);
-    latchOsc.stop(tLatch + 0.022);
   };
 
   if (introView) {
-    // Using "click" guarantees scrolling/dragging never triggers sound,
-    // and closest(INTRO_CLICKABLE_SELECTOR) restricts it strictly to clickable buttons.
     introView.addEventListener(
       "click",
       (e) => {
@@ -871,9 +778,7 @@
   }
 
   // =========================================================
-  // 4. REAL AUDIO-REACTIVE HEART-RATE / ECG VOICE MONITOR
-  //    Smoothly morphs the message bar (#input-morph-slot) into the live ECG
-  //    monitor while recording — strictly driven by real mic PCM audio.
+  // Audio-Reactive ECG Voice Monitor
   // =========================================================
   const micBtn = document.getElementById("mic-btn");
   const inputMorphSlot = document.getElementById("input-morph-slot");
@@ -898,10 +803,7 @@
 
   const isMicButtonRecording = () => {
     if (!micBtn) return false;
-    return (
-      micBtn.classList.contains("listening") ||
-      micBtn.getAttribute("aria-pressed") === "true"
-    );
+    return micBtn.classList.contains("listening") || micBtn.getAttribute("aria-pressed") === "true";
   };
 
   const formatDuration = (ms) => {
@@ -927,7 +829,6 @@
     const ctx = ecgCanvas.getContext("2d");
     if (!ctx) return;
 
-    // Sample REAL microphone audio amplitude & waveform polarity
     let instantValue = 0;
     let dbDisplay = -60;
     let liveEnergy = 0;
@@ -948,8 +849,7 @@
             peakSigned = s;
           }
         }
-        const rms = Math.sqrt(sumSq / ecgTimeData.length);
-        ecgSmoothRms = ecgSmoothRms * 0.45 + rms * 0.55;
+        ecgSmoothRms = ecgSmoothRms * 0.45 + Math.sqrt(sumSq / ecgTimeData.length) * 0.55;
       } else if (ecgByteData) {
         ecgAnalyser.getByteTimeDomainData(ecgByteData);
         for (let i = 0; i < ecgByteData.length; i++) {
@@ -961,30 +861,21 @@
             peakSigned = s;
           }
         }
-        const rms = Math.sqrt(sumSq / ecgByteData.length);
-        ecgSmoothRms = ecgSmoothRms * 0.45 + rms * 0.55;
+        ecgSmoothRms = ecgSmoothRms * 0.45 + Math.sqrt(sumSq / ecgByteData.length) * 0.55;
       }
 
       const db = ecgSmoothRms > 0.0001 ? 20 * Math.log10(ecgSmoothRms) : -60;
       dbDisplay = Math.max(-60, Math.min(0, Math.round(db)));
 
-      // Strict noise gate: flat zero line when silent — ZERO fake animation!
       const NOISE_FLOOR = 0.007;
       if (maxAbs > NOISE_FLOOR || ecgSmoothRms > NOISE_FLOOR) {
-        const normalizedPeak = Math.min(1, Math.pow(maxAbs * 2.6, 0.78));
-        const normalizedRms = Math.min(1, ecgSmoothRms * 5.2);
-        liveEnergy = Math.max(normalizedPeak, normalizedRms);
-
+        liveEnergy = Math.max(Math.min(1, Math.pow(maxAbs * 2.6, 0.78)), Math.min(1, ecgSmoothRms * 5.2));
         const sign = peakSigned !== 0 ? Math.sign(peakSigned) : -ecgLastPeakSign;
         ecgLastPeakSign = sign;
         instantValue = Math.max(-1, Math.min(1, sign * liveEnergy));
-      } else {
-        instantValue = 0;
-        liveEnergy = 0;
       }
     }
 
-    // Shift scrolling ECG buffer left by 1 sample & append the live sample
     ecgHistory.copyWithin(0, 1);
     ecgHistory[ecgHistory.length - 1] = instantValue;
 
@@ -999,74 +890,42 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
-    // 1. Heart-rate monitor background grid
-    const minorStep = 12;
     ctx.lineWidth = 1;
     ctx.strokeStyle = isDark ? "rgba(255, 255, 255, 0.045)" : "rgba(9, 9, 11, 0.05)";
     ctx.beginPath();
-    for (let x = 0; x <= W; x += minorStep) {
-      ctx.moveTo(x + 0.5, 0);
-      ctx.lineTo(x + 0.5, H);
-    }
-    for (let y = 0; y <= H; y += minorStep) {
-      ctx.moveTo(0, y + 0.5);
-      ctx.lineTo(W, y + 0.5);
-    }
+    for (let x = 0; x <= W; x += 12) { ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, H); }
+    for (let y = 0; y <= H; y += 12) { ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); }
     ctx.stroke();
 
-    // Center baseline
     ctx.strokeStyle = isDark ? "rgba(255, 255, 255, 0.12)" : "rgba(9, 9, 11, 0.12)";
     ctx.beginPath();
     ctx.moveTo(0, midY + 0.5);
     ctx.lineTo(W, midY + 0.5);
     ctx.stroke();
 
-    // 2. Real-time scrolling ECG waveform trace with phosphor trail
     const len = ecgHistory.length;
     const traceRightX = W - 10;
     const dx = traceRightX / (len - 1);
 
-    const grad = ctx.createLinearGradient(0, 0, traceRightX, 0);
-    if (isDark) {
-      grad.addColorStop(0, "rgba(244, 244, 245, 0.12)");
-      grad.addColorStop(0.55, "rgba(244, 244, 245, 0.65)");
-      grad.addColorStop(1, "rgba(255, 255, 255, 1)");
-    } else {
-      grad.addColorStop(0, "rgba(9, 9, 11, 0.12)");
-      grad.addColorStop(0.55, "rgba(9, 9, 11, 0.68)");
-      grad.addColorStop(1, "rgba(9, 9, 11, 1)");
-    }
-
     ctx.save();
-    ctx.strokeStyle = grad;
+    ctx.strokeStyle = isDark ? "#f4f4f5" : "#09090b";
     ctx.lineWidth = 2;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    ctx.shadowColor = isDark
-      ? `rgba(255, 255, 255, ${(0.25 + liveEnergy * 0.65).toFixed(2)})`
-      : `rgba(9, 9, 11, ${(0.14 + liveEnergy * 0.35).toFixed(2)})`;
-    ctx.shadowBlur = 4 + liveEnergy * 10;
-
     ctx.beginPath();
     for (let i = 0; i < len; i++) {
-      const x = i * dx;
       const y = midY - ecgHistory[i] * maxAmp;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+      if (i === 0) ctx.moveTo(0, y);
+      else ctx.lineTo(i * dx, y);
     }
     ctx.stroke();
     ctx.restore();
 
-    // 3. Leading live pulse dot at the active edge
     const headY = midY - ecgHistory[len - 1] * maxAmp;
-    const dotRadius = 3 + liveEnergy * 2.2;
     ctx.beginPath();
-    ctx.fillStyle = liveEnergy > 0.12 ? "#ef4444" : isDark ? "#ffffff" : "#09090b";
-    ctx.shadowColor = liveEnergy > 0.12 ? "rgba(239, 68, 68, 0.85)" : "transparent";
-    ctx.shadowBlur = liveEnergy > 0.12 ? 10 : 0;
-    ctx.arc(traceRightX, headY, dotRadius, 0, Math.PI * 2);
+    ctx.fillStyle = isDark ? "#ffffff" : "#09090b";
+    ctx.arc(traceRightX, headY, 3 + liveEnergy * 2.2, 0, Math.PI * 2);
     ctx.fill();
-    ctx.shadowBlur = 0;
 
     ecgRafId = window.requestAnimationFrame(drawEcgFrame);
   };
@@ -1074,129 +933,78 @@
   const stopVoiceEcg = () => {
     ecgSessionToken += 1;
     ecgActive = false;
-    if (ecgRafId) {
-      window.cancelAnimationFrame(ecgRafId);
-      ecgRafId = 0;
-    }
-    if (ecgSource) {
-      try { ecgSource.disconnect(); } catch (_) {}
-      ecgSource = null;
-    }
-    if (ecgAnalyser) {
-      try { ecgAnalyser.disconnect(); } catch (_) {}
-      ecgAnalyser = null;
-    }
-    if (ecgStream) {
-      ecgStream.getTracks().forEach((track) => {
-        try { track.stop(); } catch (_) {}
-      });
-      ecgStream = null;
-    }
-    if (ecgAudioCtx) {
-      try { ecgAudioCtx.close(); } catch (_) {}
-      ecgAudioCtx = null;
-    }
+    if (ecgRafId) { window.cancelAnimationFrame(ecgRafId); ecgRafId = 0; }
+    if (ecgSource) { try { ecgSource.disconnect(); } catch (_) {} ecgSource = null; }
+    if (ecgAnalyser) { try { ecgAnalyser.disconnect(); } catch (_) {} ecgAnalyser = null; }
+    if (ecgStream) { ecgStream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} }); ecgStream = null; }
+    if (ecgAudioCtx) { try { ecgAudioCtx.close(); } catch (_) {} ecgAudioCtx = null; }
     ecgTimeData = null;
     ecgByteData = null;
     ecgSmoothRms = 0;
     ecgHistory.fill(0);
 
-    // Smoothly morph ECG monitor back into the message bar
     if (inputMorphSlot) inputMorphSlot.classList.remove("is-recording");
     if (chatForm) chatForm.classList.remove("is-recording");
     if (ecgPanel) ecgPanel.setAttribute("aria-hidden", "true");
     if (promptEl) promptEl.removeAttribute("aria-hidden");
   };
 
-  const acquireMicStreamWithRetry = async () => {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error("UNSUPPORTED");
-    }
-    try {
-      return await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch (_) {
-      await new Promise((r) => window.setTimeout(r, 220));
-      return await navigator.mediaDevices.getUserMedia({ audio: true });
-    }
-  };
-
   const startVoiceEcg = async () => {
     if (ecgActive || !ecgPanel || !ecgCanvas) return;
-
     const myToken = ++ecgSessionToken;
     ecgActive = true;
     ecgStartMs = performance.now();
     ecgSmoothRms = 0;
     ecgHistory.fill(0);
 
-    // Smoothly morph the message bar into the ECG monitor
     if (inputMorphSlot) inputMorphSlot.classList.add("is-recording");
     if (chatForm) chatForm.classList.add("is-recording");
     ecgPanel.setAttribute("aria-hidden", "false");
     if (promptEl) promptEl.setAttribute("aria-hidden", "true");
-
     if (ecgLabel) ecgLabel.textContent = "LIVE VOICE MONITOR";
     if (ecgMetrics) ecgMetrics.textContent = "-60 dB · 00:00";
 
-    // Draw flat baseline immediately while mic stream initializes
     ecgRafId = window.requestAnimationFrame(drawEcgFrame);
 
     try {
-      const stream = await acquireMicStreamWithRetry();
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("UNSUPPORTED");
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!ecgActive || myToken !== ecgSessionToken) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
-
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) throw new Error("NO_AUDIO_CTX");
 
       ecgStream = stream;
       ecgAudioCtx = new AudioCtx();
-      if (ecgAudioCtx.state === "suspended") {
-        await ecgAudioCtx.resume();
-      }
-      if (!ecgActive || myToken !== ecgSessionToken) {
-        stopVoiceEcg();
-        return;
-      }
+      if (ecgAudioCtx.state === "suspended") await ecgAudioCtx.resume();
+      if (!ecgActive || myToken !== ecgSessionToken) { stopVoiceEcg(); return; }
 
       ecgSource = ecgAudioCtx.createMediaStreamSource(stream);
       ecgAnalyser = ecgAudioCtx.createAnalyser();
       ecgAnalyser.fftSize = 1024;
       ecgAnalyser.smoothingTimeConstant = 0.2;
       ecgSource.connect(ecgAnalyser);
-
       ecgTimeData = new Float32Array(ecgAnalyser.fftSize);
       ecgByteData = new Uint8Array(ecgAnalyser.fftSize);
     } catch (_) {
-      if (!ecgActive || myToken !== ecgSessionToken) return;
-      // Honest flatline if OS/browser blocks simultaneous mic access — never fake motion
-      if (ecgLabel) ecgLabel.textContent = "MIC STREAM BLOCKED";
+      if (ecgActive && myToken === ecgSessionToken && ecgLabel) {
+        ecgLabel.textContent = "MIC STREAM BLOCKED";
+      }
     }
   };
 
   const syncVoiceEcg = () => {
     if (!micBtn || !ecgPanel) return;
-    if (isMicButtonRecording()) {
-      startVoiceEcg();
-    } else {
-      stopVoiceEcg();
-    }
+    if (isMicButtonRecording()) startVoiceEcg();
+    else stopVoiceEcg();
   };
 
   if (micBtn && ecgPanel) {
     const micObserver = new MutationObserver(syncVoiceEcg);
-    micObserver.observe(micBtn, {
-      attributes: true,
-      attributeFilter: ["class", "aria-pressed"],
-    });
-
-    if (chatForm) {
-      chatForm.addEventListener("submit", () => {
-        window.setTimeout(syncVoiceEcg, 60);
-      });
-    }
+    micObserver.observe(micBtn, { attributes: true, attributeFilter: ["class", "aria-pressed"] });
+    if (chatForm) chatForm.addEventListener("submit", () => window.setTimeout(syncVoiceEcg, 60));
     window.addEventListener("pagehide", stopVoiceEcg);
   }
 
