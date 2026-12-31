@@ -1254,6 +1254,55 @@ html:not(.llumen-ui-ready) .shell:has(#messages:not(:empty)) .top-strip {
 .source-chip { font-size: 0.76rem; color: var(--text); text-decoration: none; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); }
 .source-chip:hover { border-color: var(--text); }
 
+/* =========================================================
+   Generated Image Card (Pollinations Liquid Glass)
+   ========================================================= */
+.gen-image-card {
+  width: 100%;
+  max-width: 440px;
+  margin-top: 4px;
+  padding: 10px;
+  border-radius: 16px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-bg);
+  backdrop-filter: var(--lg-blur);
+  -webkit-backdrop-filter: var(--lg-blur);
+  box-shadow: var(--lg-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gen-image-status {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--muted);
+  padding: 2px 4px;
+}
+
+.gen-image-preview,
+.generated-msg-image {
+  display: block;
+  width: 100%;
+  max-width: 440px;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  transition: opacity 0.25s var(--lg-spring);
+}
+
+.gen-image-preview.is-loading {
+  opacity: 0.35;
+}
+
+.gen-image-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .map-card { width: 100%; max-width: 440px; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: var(--surface); margin-top: 4px; }
 .map-card-header { padding: 8px 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 2px; }
 .map-card-title { font-size: 0.86rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1667,7 +1716,8 @@ html.keyboard-open .deck textarea {
   .top-strip,
   .input-morph-slot,
   .input-morph-slot > textarea,
-  .voice-ecg-panel {
+  .voice-ecg-panel,
+  .gen-image-preview {
     transition: none !important;
   }
   .voice-ecg-dot {
