@@ -1,6 +1,7 @@
 const ALLOWED_IMAGE_DATA_RE =
   /^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
 const ALLOWED_EXTERNAL_URL_RE = /^https?:\/\//i;
+const ALLOWED_IMAGE_HOSTS = new Set(["image.pollinations.ai"]);
 
 let domPurifyHookRegistered = false;
 
@@ -37,7 +38,8 @@ export function isSafeImageSrc(src, { allowBlob = true } = {}) {
 
   try {
     const parsed = new URL(trimmed, window.location.origin);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
+    if (parsed.protocol !== "https:") return false;
+    return ALLOWED_IMAGE_HOSTS.has(parsed.hostname);
   } catch (_) {
     return false;
   }
@@ -53,10 +55,10 @@ export function sanitizeMarkdown(markdownText, { copyIconSvg, checkIconSvg, onCo
     holder.innerHTML = window.DOMPurify.sanitize(rawHtml, {
       ALLOWED_TAGS: [
         "p", "br", "hr", "h1", "h2", "h3", "ul", "ol", "li",
-        "blockquote", "code", "pre", "strong", "em", "a",
+        "blockquote", "code", "pre", "strong", "em", "a", "img",
         "table", "thead", "tbody", "tr", "th", "td",
       ],
-      ALLOWED_ATTR: ["href", "target", "rel", "class"],
+      ALLOWED_ATTR: ["href", "src", "alt", "target", "rel", "class", "loading", "decoding", "referrerpolicy"],
       ALLOW_DATA_ATTR: false,
       FORBID_TAGS: ["script", "style", "iframe", "object", "embed", "form", "input"],
     });
@@ -72,6 +74,18 @@ export function sanitizeMarkdown(markdownText, { copyIconSvg, checkIconSvg, onCo
     }
     anchor.setAttribute("target", "_blank");
     anchor.setAttribute("rel", "noopener noreferrer");
+  });
+
+  holder.querySelectorAll("img").forEach((img) => {
+    const src = img.getAttribute("src") || "";
+    if (!isSafeImageSrc(src, { allowBlob: false })) {
+      img.remove();
+      return;
+    }
+    img.classList.add("generated-msg-image");
+    img.setAttribute("loading", "eager");
+    img.setAttribute("decoding", "async");
+    img.setAttribute("referrerpolicy", "no-referrer");
   });
 
   const bareUrlRe = /\bhttps?:\/\/[^\s<>"')]+/gi;
