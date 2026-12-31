@@ -52,7 +52,8 @@ POLLINATIONS_API_KEY = os.environ.get("POLLINATIONS_API_KEY", "").strip()
 USER_AGENT = "LLUMEN-AI/1.6 (https://adri-mon.github.io/LLUMEN-AI/)"
 
 IMAGE_GEN_PATTERNS = (
-    r"\b(?:generate|draw|paint|create|make|render|sketch|illustrate)\b.*\b(?:image|picture|photo|illustration|drawing|art|wallpaper|portrait|poster|logo|scene)\b",
+    r"\b(?:generate|draw|paint|create|make|render|sketch|illustrate)\b.*\b(?:image|picture|photo|illustration|drawing|art|wallpaper|portrait|poster|logo|scene|vase|roses)\b",
+    r"\b(?:generate|create|render|illustrate)\s+(?:a|an|some)\s+(?!answer|summary|explanation|list|code|report|table|email|poem|story)\w+",
     r"\b(?:show me|give me)\s+(?:a|an|some)?\s*(?:picture|image|photo|drawing|sketch)\s+(?:of|for)\b",
     r"^\s*(?:draw|paint|sketch)\s+(?:a|an|the)?\s+\w+",
 )
