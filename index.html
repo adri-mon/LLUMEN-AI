@@ -209,6 +209,10 @@
         <div id="menu-popover" class="menu-popover" hidden>
           <button id="back-to-intro-btn" class="menu-item" type="button"><span>View intro</span><span aria-hidden="true">↺</span></button>
           <button id="new-chat-btn" class="menu-item" type="button"><span>Start a new chat</span><span aria-hidden="true">+</span></button>
+          <button id="incognito-toggle-btn" class="menu-item" type="button" aria-pressed="false">
+            <span id="incognito-label">Incognito chat</span>
+            <span id="incognito-state" class="mono-meta">OFF</span>
+          </button>
           <div class="export-wrap">
             <button id="export-btn" class="menu-item" type="button" aria-expanded="false" aria-controls="export-submenu">
               <span>Export</span>
@@ -238,14 +242,69 @@
         </div>
       </div>
 
-      <button id="share-btn" class="action-btn" type="button" aria-label="Share conversation" title="Share" hidden>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 16V4" /><polyline points="7 9 12 4 17 9" /><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
-        </svg>
-      </button>
+      <div class="action-bar-right">
+        <button id="share-btn" class="action-btn" type="button" aria-label="Share conversation" title="Share" hidden>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 16V4" /><polyline points="7 9 12 4 17 9" /><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
+          </svg>
+        </button>
+
+        <div class="profile-anchor">
+          <button
+            id="profile-trigger-btn"
+            class="profile-avatar-btn"
+            type="button"
+            aria-haspopup="true"
+            aria-expanded="false"
+            aria-controls="profile-popover"
+            aria-label="Account profile"
+            title="Account profile"
+          >
+            <span id="profile-avatar-initials" class="profile-avatar-initials">AM</span>
+          </button>
+
+          <div id="profile-popover" class="profile-popover" role="dialog" aria-label="Account details" hidden>
+            <div class="profile-current">
+              <div id="profile-pop-avatar" class="profile-pop-avatar">AM</div>
+              <div class="profile-current-meta">
+                <div id="profile-pop-name" class="profile-pop-name">Adrish Mondal</div>
+                <div id="profile-pop-email" class="profile-pop-email">adrishmon312@gmail.com</div>
+              </div>
+            </div>
+
+            <div id="profile-accounts-list" class="profile-accounts-list"></div>
+
+            <div class="profile-form-row" id="profile-add-form" hidden>
+              <input id="profile-email-input" type="email" placeholder="name@example.com" aria-label="Email address" />
+              <button id="profile-email-submit" type="button" class="profile-mini-btn">Save</button>
+            </div>
+
+            <div class="profile-actions">
+              <button id="profile-add-btn" class="menu-item" type="button">
+                <span>Add account</span>
+                <span aria-hidden="true">+</span>
+              </button>
+              <button id="profile-auth-btn" class="menu-item" type="button">
+                <span id="profile-auth-label">Sign out</span>
+                <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="chat-stage">
+      <div id="incognito-watermark" class="incognito-watermark" aria-hidden="true">
+        <svg viewBox="0 0 180 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M24 44H156" stroke="currentColor" stroke-width="5" stroke-linecap="round" />
+          <path d="M46 44L62 18H118L134 44" stroke="currentColor" stroke-width="5" stroke-linejoin="round" />
+          <circle cx="58" cy="76" r="24" stroke="currentColor" stroke-width="5" />
+          <circle cx="122" cy="76" r="24" stroke="currentColor" stroke-width="5" />
+          <path d="M82 76H98" stroke="currentColor" stroke-width="5" stroke-linecap="round" />
+        </svg>
+      </div>
+
       <header id="chat-hero-brand" class="top-strip" aria-hidden="false">
         <div class="brand">
           <h1>LLUMEN AI</h1>
