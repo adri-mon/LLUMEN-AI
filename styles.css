@@ -1012,12 +1012,6 @@ html:has(#chat-shell:not([hidden])) body {
   z-index: 30;
 }
 
-.action-bar-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .chat-stage {
   position: relative;
   flex: 1 1 auto;
@@ -1351,7 +1345,21 @@ html.dark-mode .map-canvas .leaflet-tile-pane { filter: invert(0.96) contrast(1.
   margin-top: 2px;
 }
 
-.msg-action-btn,
+.msg-action-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 10px;
+  color: var(--muted);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.msg-action-btn:hover {
+  color: var(--text);
+}
+
 .copy-mini {
   width: 32px;
   height: 32px;
@@ -1362,8 +1370,6 @@ html.dark-mode .map-canvas .leaflet-tile-pane { filter: invert(0.96) contrast(1.
   display: grid;
   place-items: center;
 }
-
-.msg-action-btn:hover,
 .copy-mini:hover { color: var(--text); }
 .copy-mini.copied {
   background: var(--lg-strong-bg);
@@ -1629,9 +1635,104 @@ html.keyboard-open .input-morph-slot.is-recording {
   border: 1px solid var(--border);
 }
 
+@media (max-width: 900px) {
+  .grid-12 { grid-template-columns: 1fr; }
+  .col-span-4, .col-span-5, .col-span-6, .col-span-8, .col-span-10,
+  .col-start-2, .col-start-3, .col-start-7 {
+    grid-column: 1 / -1;
+  }
+  .intro-section { padding-block: 64px; }
+  .hero-prompt { flex-direction: column; align-items: stretch; border-radius: 22px; padding: 10px; }
+  .hero-prompt input { width: 100%; padding: 8px 6px; }
+}
+
+html.keyboard-open .shell {
+  padding-bottom: 10px;
+  gap: 8px;
+}
+
+html.keyboard-open .deck {
+  padding: 10px 12px;
+  gap: 8px;
+}
+
+html.keyboard-open .deck textarea {
+  min-height: 42px;
+  max-height: 96px;
+}
+
+@media (max-width: 640px) {
+  .shell {
+    padding:
+      calc(10px + env(safe-area-inset-top, 0px))
+      12px
+      calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  .row {
+    max-width: 92%;
+  }
+}
+
+@media print {
+  body > :not(#llumen-print-root) {
+    display: none !important;
+  }
+  #llumen-print-root {
+    display: block !important;
+    padding: 24px;
+    color: #000;
+    background: #fff;
+    font-family: var(--font-body);
+  }
+  #llumen-print-root h1 {
+    font-size: 1.35rem;
+    margin: 0 0 16px;
+  }
+  #llumen-print-root .print-turn {
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #d4d4d8;
+  }
+  #llumen-print-root .print-role {
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  #llumen-print-root .print-body {
+    white-space: pre-wrap;
+    line-height: 1.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal-item { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .intro-marquee-track { animation: none; }
+  .hero-webgl { display: none; }
+  button,
+  .attach-label,
+  .lg-switch-thumb,
+  .mock-map-foot a,
+  .map-card-footer a,
+  .top-strip,
+  .input-morph-slot,
+  .input-morph-slot > textarea,
+  .voice-ecg-panel,
+  .gen-image-preview {
+    transition: none !important;
+  }
+  .voice-ecg-dot {
+    animation: none !important;
+  }
+}
 /* =========================================================
    Profile Anchor (Mobile Top-Right / Desktop Bottom-Left)
    ========================================================= */
+.action-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .profile-anchor {
   position: relative;
   z-index: 35;
@@ -1784,8 +1885,25 @@ html.keyboard-open .input-morph-slot.is-recording {
   gap: 4px;
 }
 
+/* Desktop: Profile anchored at bottom-left of chat shell */
+@media (min-width: 641px) {
+  .shell .profile-anchor {
+    position: fixed;
+    left: max(18px, env(safe-area-inset-left, 0px));
+    bottom: max(18px, env(safe-area-inset-bottom, 0px));
+    z-index: 45;
+  }
+
+  .shell .profile-popover {
+    top: auto;
+    right: auto;
+    bottom: calc(100% + 10px);
+    left: 0;
+  }
+}
+
 /* =========================================================
-   Incognito Mode Surfaces, Watermark & Brand Hide
+   Incognito Mode Surfaces & Spy Watermark
    ========================================================= */
 .shell.is-incognito,
 .shell.is-incognito .composer-dock {
@@ -1795,12 +1913,6 @@ html.keyboard-open .input-morph-slot.is-recording {
 html.dark-mode .shell.is-incognito,
 html.dark-mode .shell.is-incognito .composer-dock {
   background: #16171a;
-}
-
-.shell.is-incognito .top-strip,
-html.incognito-mode .shell .top-strip {
-  opacity: 0 !important;
-  visibility: hidden !important;
 }
 
 .incognito-watermark {
@@ -1830,137 +1942,4 @@ html.dark-mode .incognito-watermark {
 
 .shell.is-incognito .messages {
   z-index: 3;
-}
-
-/* Desktop Symmetry & Full-Viewport Incognito Background */
-@media (min-width: 641px) {
-  html.incognito-mode,
-  html.incognito-mode body,
-  html.incognito-mode .shell,
-  html.incognito-mode .shell .composer-dock {
-    background: #e6e7ea;
-  }
-
-  html.dark-mode.incognito-mode,
-  html.dark-mode.incognito-mode body,
-  html.dark-mode.incognito-mode .shell,
-  html.dark-mode.incognito-mode .shell .composer-dock {
-    background: #16171a;
-  }
-
-  .shell .menu-wrap {
-    position: fixed;
-    top: max(18px, env(safe-area-inset-top, 0px));
-    left: max(18px, env(safe-area-inset-left, 0px));
-    z-index: 45;
-  }
-
-  .shell .menu-popover {
-    top: calc(100% + 10px);
-    left: 0;
-  }
-
-  .shell .profile-anchor {
-    position: fixed;
-    left: max(18px, env(safe-area-inset-left, 0px));
-    bottom: max(18px, env(safe-area-inset-bottom, 0px));
-    z-index: 45;
-  }
-
-  .shell .profile-popover {
-    top: auto;
-    right: auto;
-    bottom: calc(100% + 10px);
-    left: 0;
-  }
-}
-
-@media (max-width: 900px) {
-  .grid-12 { grid-template-columns: 1fr; }
-  .col-span-4, .col-span-5, .col-span-6, .col-span-8, .col-span-10,
-  .col-start-2, .col-start-3, .col-start-7 {
-    grid-column: 1 / -1;
-  }
-  .intro-section { padding-block: 64px; }
-  .hero-prompt { flex-direction: column; align-items: stretch; border-radius: 22px; padding: 10px; }
-  .hero-prompt input { width: 100%; padding: 8px 6px; }
-}
-
-html.keyboard-open .shell {
-  padding-bottom: 10px;
-  gap: 8px;
-}
-
-html.keyboard-open .deck {
-  padding: 10px 12px;
-  gap: 8px;
-}
-
-html.keyboard-open .deck textarea {
-  min-height: 42px;
-  max-height: 96px;
-}
-
-@media (max-width: 640px) {
-  .shell {
-    padding:
-      calc(10px + env(safe-area-inset-top, 0px))
-      12px
-      calc(12px + env(safe-area-inset-bottom, 0px));
-  }
-  .row {
-    max-width: 92%;
-  }
-}
-
-@media print {
-  body > :not(#llumen-print-root) {
-    display: none !important;
-  }
-  #llumen-print-root {
-    display: block !important;
-    padding: 24px;
-    color: #000;
-    background: #fff;
-    font-family: var(--font-body);
-  }
-  #llumen-print-root h1 {
-    font-size: 1.35rem;
-    margin: 0 0 16px;
-  }
-  #llumen-print-root .print-turn {
-    margin-bottom: 16px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid #d4d4d8;
-  }
-  #llumen-print-root .print-role {
-    font-weight: 600;
-    margin-bottom: 4px;
-  }
-  #llumen-print-root .print-body {
-    white-space: pre-wrap;
-    line-height: 1.55;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  .reveal-item { opacity: 1 !important; transform: none !important; transition: none !important; }
-  .intro-marquee-track { animation: none; }
-  .hero-webgl { display: none; }
-  button,
-  .attach-label,
-  .lg-switch-thumb,
-  .mock-map-foot a,
-  .map-card-footer a,
-  .top-strip,
-  .input-morph-slot,
-  .input-morph-slot > textarea,
-  .voice-ecg-panel,
-  .gen-image-preview {
-    transition: none !important;
-  }
-  .voice-ecg-dot {
-    animation: none !important;
-  }
 }
