@@ -87,9 +87,9 @@ const profileAuthLabelEl = document.getElementById("profile-auth-label");
 
 const DEFAULT_PROFILE_STATE = {
   signedIn: true,
-  activeEmail: "adrishmon312@gmail.com",
+  activeEmail: "llumenai06@gmail.com",
   accounts: [
-    { name: "Adrish Mondal", email: "adrishmon312@gmail.com" },
+    { name: "FUZZY KERNEL", email: "llumenai06@gmail.com" },
   ],
 };
 
@@ -271,10 +271,12 @@ const showView = (viewName) => {
   if (chatShellEl) chatShellEl.hidden = !isChat;
   if (isChat) {
     if (webglStopFn) webglStopFn();
+    htmlEl.classList.toggle("incognito-mode", state.incognito);
     destroyIntroMap(); setMenuOpen(false); setProfileOpen(false); autoResizeTextarea();
     messagesEl.scrollTop = messagesEl.scrollHeight;
     setTimeout(refreshAllMaps, 80); promptEl?.focus({ preventScroll: true });
   } else {
+    htmlEl.classList.remove("incognito-mode");
     window.scrollTo({ top: 0, behavior: "auto" });
     initHeroWebGL(); initIntroMap(); initScrollReveals(); updateScrollMotion();
     setTimeout(refreshAllMaps, 100);
@@ -452,7 +454,7 @@ const renderProfileUI = () => {
 
 const setIncognitoMode = (enabled) => {
   state.incognito = Boolean(enabled);
-  htmlEl.classList.toggle("incognito-mode", state.incognito);
+  htmlEl.classList.toggle("incognito-mode", state.incognito && !chatShellEl?.hidden);
   chatShellEl?.classList.toggle("is-incognito", state.incognito);
   incognitoBtn?.setAttribute("aria-pressed", String(state.incognito));
   if (incognitoStateEl) incognitoStateEl.textContent = state.incognito ? "ON" : "OFF";
