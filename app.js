@@ -66,8 +66,6 @@ const fileInputEl = document.getElementById("file-input");
 const statusEl = document.getElementById("status");
 const micBtn = document.getElementById("mic-btn");
 
-document.querySelectorAll("[data-reveal]").forEach((el) => el.classList.add("is-visible"));
-
 const state = {
   activeChatId: `chat_${Date.now()}`,
   activeRequestChatId: null,
@@ -81,22 +79,19 @@ const state = {
   pendingImageName: "",
   isGenerating: false,
   activeAbort: null,
+  lastFailedSubmission: null,
 };
 
 const activeMaps = new Set();
-let introMap = null, revealObserver = null, scrollTicking = false, webglStopFn = null;
+let introMap = null;
+let revealObserver = null;
+let scrollTicking = false;
+let webglStopFn = null;
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, listening = false;
+let rec = null;
+let listening = false;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-const emitMicState = (isListening) => {
-  if (micBtn) {
-    micBtn.classList.toggle("listening", isListening);
-    micBtn.setAttribute("aria-pressed", String(isListening));
-  }
-  window.dispatchEvent(new CustomEvent("llumen:mic-state", { detail: { listening: isListening } }));
-};
 
 const sanitizeSources = (rawSources) => {
   if (!Array.isArray(rawSources)) return [];
@@ -106,11 +101,7 @@ const sanitizeSources = (rawSources) => {
     const url = typeof s.url === "string" ? s.url.trim() : "";
     if (!/^https:\/\//i.test(url) || seen.has(url)) continue;
     seen.add(url);
-    let domain = typeof s.domain === "string" ? s.domain.trim() : "";
-    if (!domain) {
-      try { domain = (new URL(url).hostname || "").replace(/^www\./, ""); } catch (_) { domain = ""; }
-    }
-    out.push({ title: typeof s.title === "string" && s.title.trim() ? s.title.trim().slice(0, 120) : url, url, domain });
+    out.push({ title: typeof s.title === "string" && s.title.trim() ? s.title.trim().slice(0, 120) : url, url });
     if (out.length >= 5) break;
   }
   return out;
@@ -118,7 +109,21 @@ const sanitizeSources = (rawSources) => {
 
 const sanitizeMeta = (rawMeta) => {
   if (!rawMeta || typeof rawMeta !== "object") return null;
-  return { grounded: Boolean(rawMeta.grounded), pdf: Boolean(rawMeta.pdf), image: Boolean(rawMeta.image), geocoded: Boolean(rawMeta.geocoded) };
+  return {
+    grounded: Boolean(rawMeta.grounded),
+    pdf: Boolean(rawMeta.pdf),
+    image: Boolean(rawMeta.image),
+    geocoded: Boolean(rawMeta.geocoded),
+    image_gen: Boolean(rawMeta.image_gen),
+  };
+};
+
+const sanitizeGeneratedImageUrl = (url) => {
+  if (typeof url !== "string") return null;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.length > 2048) return null;
+  if (!isSafeImageSrc(trimmed, { allowBlob: false })) return null;
+  return trimmed;
 };
 
 const attachTileFallback = (layer, onFallback) => {
@@ -230,7 +235,7 @@ const sanitizeLocation = (loc) => {
 const stopSpeechRecognition = () => {
   if (rec && listening) { try { rec.stop(); } catch (_) {} }
   listening = false; rec = null;
-  emitMicState(false);
+  if (micBtn) { micBtn.classList.remove("listening"); micBtn.setAttribute("aria-pressed", "false"); }
 };
 
 const isBoundedSafeImageSrc = (src, { allowBlob = true } = {}) => typeof src === "string" && src.length <= MAX_IMAGE_DATA_URL_CHARS && isSafeImageSrc(src, { allowBlob });
@@ -244,6 +249,7 @@ const sanitizeHistoryEntry = (entry, { persistSafe = true } = {}) => {
   const safeLocation = role === "assistant" ? sanitizeLocation(entry.location) : null;
   const safeSources = role === "assistant" ? sanitizeSources(entry.sources) : [];
   const safeMeta = role === "assistant" ? sanitizeMeta(entry.meta) : null;
+  const safeGenImageUrl = role === "assistant" ? sanitizeGeneratedImageUrl(entry.imageUrl) : null;
   return {
     role,
     content: entry.content.slice(0, MAX_MESSAGE_CHARS * 4),
@@ -251,6 +257,7 @@ const sanitizeHistoryEntry = (entry, { persistSafe = true } = {}) => {
     ...(safeLocation ? { location: safeLocation } : {}),
     ...(safeSources.length ? { sources: safeSources } : {}),
     ...(safeMeta ? { meta: safeMeta } : {}),
+    ...(safeGenImageUrl ? { imageUrl: safeGenImageUrl } : {}),
   };
 };
 
@@ -343,7 +350,7 @@ const renderHistoryList = () => {
     const openBtn = document.createElement("button"); openBtn.type = "button"; openBtn.className = "history-open-btn"; openBtn.textContent = chat.title || "New chat";
     openBtn.addEventListener("click", () => {
       if (state.activeAbort) state.activeAbort.abort(); stopSpeechRecognition();
-      state.activeRequestChatId = state.activePendingRow = null; state.activeChatId = chat.id;
+      state.activeRequestChatId = null; state.activePendingRow = null; state.activeChatId = chat.id;
       state.history = (chat.history || []).map((m) => sanitizeHistoryEntry(m, { persistSafe: false })).filter(Boolean);
       clearAttachmentsState(); statusEl.textContent = ""; renderMessages(); renderHistoryList(); setMenuOpen(false);
     });
@@ -352,7 +359,7 @@ const renderHistoryList = () => {
       e.stopPropagation(); state.chats = state.chats.filter((c) => c.id !== chat.id); saveSessionChats();
       if (state.activeChatId === chat.id) {
         if (state.activeAbort) state.activeAbort.abort(); stopSpeechRecognition();
-        state.activeRequestChatId = state.activePendingRow = null; state.activeChatId = `chat_${Date.now()}`; state.history = [];
+        state.activeRequestChatId = null; state.activePendingRow = null; state.activeChatId = `chat_${Date.now()}`; state.history = [];
         clearAttachmentsState(); statusEl.textContent = ""; renderMessages();
       }
       renderHistoryList();
@@ -423,7 +430,7 @@ const resendPromptDirect = (userTurn) => {
     state.pendingImageName = "Attached image";
     renderAttachments();
   }
-  promptEl.value = userTurn.content || "Describe and analyze this image.";
+  promptEl.value = userTurn.content;
   autoResizeTextarea();
   formEl.requestSubmit();
 };
@@ -442,12 +449,17 @@ const shareSingleExchange = async (userTurn, assistantContent) => {
 };
 
 const buildAssistantActionsBar = (content, getHistoryIndex) => {
-  const bar = document.createElement("div"); bar.className = "msg-actions";
+  const bar = document.createElement("div");
+  bar.className = "msg-actions";
+
   const copyBtn = buildCopyButton(content);
 
   const retryBtn = document.createElement("button");
-  retryBtn.type = "button"; retryBtn.className = "msg-action-btn msg-retry-btn";
-  retryBtn.setAttribute("aria-label", "Retry answer"); retryBtn.title = "Retry"; retryBtn.innerHTML = RETRY_ICON_SVG;
+  retryBtn.type = "button";
+  retryBtn.className = "msg-action-btn msg-retry-btn";
+  retryBtn.setAttribute("aria-label", "Retry answer");
+  retryBtn.setAttribute("title", "Retry");
+  retryBtn.innerHTML = RETRY_ICON_SVG;
   retryBtn.addEventListener("click", () => {
     const priorUser = findPrecedingUserTurn(getHistoryIndex());
     if (!priorUser) { statusEl.textContent = "No prior question found to retry."; return; }
@@ -455,8 +467,11 @@ const buildAssistantActionsBar = (content, getHistoryIndex) => {
   });
 
   const shareTurnBtn = document.createElement("button");
-  shareTurnBtn.type = "button"; shareTurnBtn.className = "msg-action-btn msg-share-btn";
-  shareTurnBtn.setAttribute("aria-label", "Share answer and question"); shareTurnBtn.title = "Share"; shareTurnBtn.innerHTML = SHARE_ICON_SVG;
+  shareTurnBtn.type = "button";
+  shareTurnBtn.className = "msg-action-btn msg-share-btn";
+  shareTurnBtn.setAttribute("aria-label", "Share answer and question");
+  shareTurnBtn.setAttribute("title", "Share");
+  shareTurnBtn.innerHTML = SHARE_ICON_SVG;
   shareTurnBtn.addEventListener("click", async () => {
     const priorUser = findPrecedingUserTurn(getHistoryIndex());
     await shareSingleExchange(priorUser, content);
@@ -468,21 +483,55 @@ const buildAssistantActionsBar = (content, getHistoryIndex) => {
 
 const buildRoutingStrip = (meta) => {
   const m = sanitizeMeta(meta); if (!m) return null;
-  const labels = [m.grounded && "Live web", m.pdf && "PDF", m.image && "Image", m.geocoded && "Map"].filter(Boolean);
+  const labels = [
+    m.image_gen && "Image Gen",
+    m.grounded && "Live web",
+    m.pdf && "PDF",
+    m.image && "Image",
+    m.geocoded && "Map",
+  ].filter(Boolean);
   if (!labels.length) return null;
   const strip = document.createElement("div"); strip.className = "routing-strip";
   for (const label of labels) { const b = document.createElement("span"); b.className = "routing-badge"; b.textContent = label; strip.appendChild(b); }
   return strip;
 };
 
+const buildGeneratedImageCard = (imageUrl) => {
+  const safeUrl = sanitizeGeneratedImageUrl(imageUrl);
+  if (!safeUrl) return null;
+  const card = document.createElement("div");
+  card.className = "gen-image-card";
+  const statusNote = document.createElement("div");
+  statusNote.className = "gen-image-status";
+  statusNote.textContent = "Rendering image…";
+  const img = document.createElement("img");
+  img.className = "gen-image-preview is-loading";
+  img.alt = "Generated by LLUMEN AI";
+  img.loading = "eager";
+  img.decoding = "async";
+  img.referrerPolicy = "no-referrer";
+  img.src = safeUrl;
+  img.addEventListener("load", () => { img.classList.remove("is-loading"); statusNote.remove(); }, { once: true });
+  img.addEventListener("error", () => { statusNote.textContent = "Pollinations rate-limited or unavailable. Tap Retry."; img.remove(); }, { once: true });
+
+  const actions = document.createElement("div");
+  actions.className = "gen-image-actions";
+  const link = document.createElement("a");
+  link.className = "source-chip";
+  link.href = safeUrl;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = "Open full image ↗";
+  actions.appendChild(link);
+
+  card.append(statusNote, img, actions);
+  return card;
+};
+
 const buildSourceChips = (sources) => {
   const list = sanitizeSources(sources); if (!list.length) return null;
   const wrap = document.createElement("div"); wrap.className = "source-chips";
-  for (const s of list) {
-    const a = document.createElement("a"); a.className = "source-chip"; a.href = s.url; a.target = "_blank"; a.rel = "noopener noreferrer";
-    a.textContent = s.domain ? `${s.title} · ${s.domain} ↗` : `${s.title} ↗`;
-    wrap.appendChild(a);
-  }
+  for (const s of list) { const a = document.createElement("a"); a.className = "source-chip"; a.href = s.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = `${s.title} ↗`; wrap.appendChild(a); }
   return wrap;
 };
 
@@ -519,7 +568,7 @@ const appendUserRow = (content, imageDataUrl = null) => {
   messagesEl.appendChild(row); messagesEl.scrollTop = messagesEl.scrollHeight;
 };
 
-const createAssistantRow = (initialText = "", { withSkeleton = false, initialLabel = "Thinking", location = null, sources = [], meta = null, historyIndex = null } = {}) => {
+const createAssistantRow = (initialText = "", { withSkeleton = false, initialLabel = "Thinking", location = null, sources = [], meta = null, imageUrl = null, historyIndex = null } = {}) => {
   const row = document.createElement("div"); row.className = "row assistant";
   let thinkingWrap = null, labelTextEl = null, stack = null;
   if (withSkeleton) {
@@ -536,6 +585,7 @@ const createAssistantRow = (initialText = "", { withSkeleton = false, initialLab
   const textDiv = document.createElement("div"); textDiv.className = "msg-text";
   if (initialText) renderMarkdownInto(textDiv, initialText);
   row.appendChild(textDiv);
+  let imageCardEl = buildGeneratedImageCard(imageUrl); if (imageCardEl) row.appendChild(imageCardEl);
   let sourcesEl = buildSourceChips(sources); if (sourcesEl) row.appendChild(sourcesEl);
   let mapEl = null;
   const attachLocation = (loc) => {
@@ -552,20 +602,16 @@ const createAssistantRow = (initialText = "", { withSkeleton = false, initialLab
   return {
     row,
     setThinkingLabel(text) { if (labelTextEl) labelTextEl.textContent = text; },
-    setMeta(nextMeta) {
-      const m = sanitizeMeta(nextMeta);
-      if (!m || routingEl) return;
-      routingEl = buildRoutingStrip(m);
-      if (routingEl) row.insertBefore(routingEl, textDiv);
-    },
     setPartial(text) { if (stack) stack.classList.add("compact"); renderMarkdownInto(textDiv, text); messagesEl.scrollTop = messagesEl.scrollHeight; },
-    finish(finalText, finalLocation = null, finalSources = [], finalMeta = null, finalIndex = historyIndex) {
+    finish(finalText, finalLocation = null, finalSources = [], finalMeta = null, finalIndex = historyIndex, finalImageUrl = null) {
       if (thinkingWrap) thinkingWrap.classList.add("done");
       const nextRouting = buildRoutingStrip(finalMeta);
       if (nextRouting && !routingEl) { routingEl = nextRouting; row.insertBefore(routingEl, textDiv); }
       renderMarkdownInto(textDiv, finalText);
+      const nextImageCard = buildGeneratedImageCard(finalImageUrl);
+      if (nextImageCard && !imageCardEl) { imageCardEl = nextImageCard; textDiv.insertAdjacentElement("afterend", imageCardEl); }
       const nextSources = buildSourceChips(finalSources);
-      if (nextSources && !sourcesEl) { sourcesEl = nextSources; textDiv.insertAdjacentElement("afterend", sourcesEl); }
+      if (nextSources && !sourcesEl) { sourcesEl = nextSources; (imageCardEl || textDiv).insertAdjacentElement("afterend", sourcesEl); }
       if (finalLocation) attachLocation(finalLocation);
       if (!row.querySelector(".msg-actions")) row.appendChild(buildAssistantActionsBar(finalText, () => finalIndex ?? state.history.length - 1));
       messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -578,7 +624,7 @@ const renderMessages = () => {
   state.history.forEach((item, index) => {
     if (item.role === "user") appendUserRow(item.content, item.imageDataUrl || null);
     else {
-      const assistantRow = createAssistantRow(item.content, { withSkeleton: false, location: item.location || null, sources: item.sources || [], meta: item.meta || null, historyIndex: index });
+      const assistantRow = createAssistantRow(item.content, { withSkeleton: false, location: item.location || null, sources: item.sources || [], meta: item.meta || null, imageUrl: item.imageUrl || null, historyIndex: index });
       assistantRow.row.appendChild(buildAssistantActionsBar(item.content, () => index));
     }
   });
@@ -624,9 +670,7 @@ exportPdfBtn?.addEventListener("click", () => {
   for (const m of state.history) {
     const turn = document.createElement("div"); turn.className = "print-turn";
     const role = document.createElement("div"); role.className = "print-role"; role.textContent = m.role === "user" ? "You" : "LLUMEN AI";
-    const body = document.createElement("div"); body.className = "print-body";
-    if (m.role === "assistant") renderMarkdownInto(body, m.content);
-    else body.textContent = m.content;
+    const body = document.createElement("div"); body.className = "print-body"; body.textContent = m.content;
     turn.append(role, body); printRoot.appendChild(turn);
   }
   printRoot.hidden = false;
@@ -648,7 +692,7 @@ introThemeBtn?.addEventListener("click", () => { setTheme(!htmlEl.classList.cont
 
 clearHistoryBtn.addEventListener("click", () => {
   if (state.activeAbort) state.activeAbort.abort(); stopSpeechRecognition();
-  state.activeRequestChatId = state.activePendingRow = null;
+  state.activeRequestChatId = state.activePendingRow = state.lastFailedSubmission = null;
   state.chats = state.history = []; state.activeChatId = `chat_${Date.now()}`;
   clearAttachmentsState(); try { sessionStorage.removeItem(SESSION_CHATS_KEY); } catch (_) {}
   renderMessages(); renderHistoryList(); statusEl.textContent = "Cleared tab chat history."; setMenuOpen(false);
@@ -656,7 +700,7 @@ clearHistoryBtn.addEventListener("click", () => {
 
 newChatBtn.addEventListener("click", () => {
   if (state.activeAbort) state.activeAbort.abort(); stopSpeechRecognition();
-  state.activeRequestChatId = state.activePendingRow = null;
+  state.activeRequestChatId = state.activePendingRow = state.lastFailedSubmission = null;
   syncCurrentChatToSession(); state.activeChatId = `chat_${Date.now()}`; state.history = [];
   clearAttachmentsState(); promptEl.value = ""; autoResizeTextarea(); statusEl.textContent = "";
   renderMessages(); renderHistoryList(); setMenuOpen(false);
@@ -715,73 +759,37 @@ formEl.addEventListener("submit", async (e) => {
   state.activePendingRow = pending; state.isGenerating = true; syncSendButtonState(); statusEl.textContent = "";
 
   const controller = new AbortController();
-  let fullReply = "", responseLocation = null, responseSources = [];
-  let responseMeta = sanitizeMeta({ grounded: false, pdf: Boolean(docContextToSend), image: Boolean(imageToSend), geocoded: false });
+  let fullReply = "", responseLocation = null, responseSources = [], responseImageUrl = null;
+  let responseMeta = sanitizeMeta({ grounded: false, pdf: Boolean(docContextToSend), image: Boolean(imageToSend), geocoded: false, image_gen: false });
   const coldStartHintId = setTimeout(() => { if (state.isGenerating && state.activeRequestChatId === requestChatId && !fullReply) pending.setThinkingLabel("Waking up Render backend"); }, COLD_START_HINT_MS);
   const timeoutId = setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
   state.activeAbort = controller;
 
-  const requestBody = JSON.stringify({
-    message: userPrompt,
-    history: priorHistory,
-    document_context: docContextToSend,
-    image_data_url: imageToSend,
-  });
-
   try {
-    let res = await fetch(`${BACKEND_URL}/api/chat/stream`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body: requestBody,
+    const res = await fetch(`${BACKEND_URL}/api/chat`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
+      body: JSON.stringify({ message: userPrompt, history: priorHistory, document_context: docContextToSend, image_data_url: imageToSend }),
     });
-    if (res.status === 404 || res.status === 405) {
-      res = await fetch(`${BACKEND_URL}/api/chat`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body: requestBody,
-      });
-    }
     if (!res.ok) { const errData = await res.json().catch(() => ({})); throw new Error(errData.detail || `Request failed (${res.status})`); }
-
-    const ct = res.headers.get("content-type") || "";
-    if (res.body && (ct.includes("text/event-stream") || ct.includes("application/x-ndjson"))) {
-      pending.setThinkingLabel("Streaming response");
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "", sawDone = false;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-        for (const line of lines) {
-          const clean = line.replace(/^data:\s*/, "").trim();
-          if (!clean) continue;
-          if (clean === "[DONE]") { sawDone = true; continue; }
-          const parsed = JSON.parse(clean);
-          if (parsed.error) throw new Error(parsed.error);
-          if (parsed.location) responseLocation = sanitizeLocation(parsed.location);
-          if (parsed.sources) responseSources = sanitizeSources(parsed.sources);
-          if (parsed.meta) { responseMeta = sanitizeMeta(parsed.meta) || responseMeta; pending.setMeta(responseMeta); }
-          if (parsed.delta) {
-            fullReply += parsed.delta;
-            if (state.activeRequestChatId === requestChatId) pending.setPartial(fullReply);
-          }
-        }
-      }
-      if (fullReply && !sawDone && !controller.signal.aborted) fullReply += "\n\n*(Stream ended unexpectedly)*";
-    } else {
-      const data = await res.json();
-      fullReply = data.reply || "";
-      responseLocation = sanitizeLocation(data.location);
-      responseSources = sanitizeSources(data.sources);
-      responseMeta = sanitizeMeta(data.meta) || responseMeta;
-      const tokens = fullReply.match(/\S+\s*/g) || [];
-      let revealed = "";
-      for (let i = 0; i < tokens.length; i += (tokens.length > 180 ? 6 : 3)) {
-        if (controller.signal.aborted || state.activeRequestChatId !== requestChatId) break;
-        revealed += tokens.slice(i, i + (tokens.length > 180 ? 6 : 3)).join("");
-        pending.setPartial(revealed); await sleep(22);
-      }
+    const data = await res.json();
+    fullReply = data.reply || "";
+    responseLocation = sanitizeLocation(data.location);
+    responseSources = sanitizeSources(data.sources);
+    responseImageUrl = data.is_image_generation ? sanitizeGeneratedImageUrl(data.image_url) : null;
+    responseMeta = sanitizeMeta(data.meta) || sanitizeMeta({
+      grounded: Boolean(data.used_web_search),
+      pdf: Boolean(docContextToSend),
+      image: Boolean(imageToSend),
+      geocoded: Boolean(responseLocation),
+      image_gen: Boolean(responseImageUrl),
+    });
+    const tokens = fullReply.match(/\S+\s*/g) || [];
+    let revealed = "";
+    for (let i = 0; i < tokens.length; i += (tokens.length > 180 ? 6 : 3)) {
+      if (controller.signal.aborted || state.activeRequestChatId !== requestChatId) break;
+      revealed += tokens.slice(i, i + (tokens.length > 180 ? 6 : 3)).join("");
+      pending.setPartial(revealed); await sleep(22);
     }
-
     if (state.activeRequestChatId === requestChatId) {
       const finalDisplay = controller.signal.aborted && !fullReply ? "Generation stopped." : fullReply;
       const assistantIndex = state.history.length;
@@ -791,8 +799,9 @@ formEl.addEventListener("submit", async (e) => {
         ...(responseLocation ? { location: responseLocation } : {}),
         ...(responseSources.length ? { sources: responseSources } : {}),
         ...(responseMeta ? { meta: responseMeta } : {}),
+        ...(responseImageUrl ? { imageUrl: responseImageUrl } : {}),
       });
-      pending.finish(finalDisplay, responseLocation, responseSources, responseMeta, assistantIndex);
+      pending.finish(finalDisplay, responseLocation, responseSources, responseMeta, assistantIndex, responseImageUrl);
       syncCurrentChatToSession();
       statusEl.textContent = (state.pdfAttached || state.documentContext) ? "PDF context active." : "";
     }
@@ -801,7 +810,7 @@ formEl.addEventListener("submit", async (e) => {
       const msg = err?.name === "AbortError" ? (fullReply ? `${fullReply}\n\n*(Stopped)*` : "Request timed out or was stopped.") : (err?.message || "Unable to reach the model right now.");
       const assistantIndex = state.history.length;
       state.history.push({ role: "assistant", content: msg });
-      pending.finish(msg, responseLocation, responseSources, responseMeta, assistantIndex);
+      pending.finish(msg, responseLocation, responseSources, responseMeta, assistantIndex, responseImageUrl);
       syncCurrentChatToSession(); statusEl.textContent = "";
     }
   } finally {
@@ -821,7 +830,7 @@ if (micBtn) {
     if (listening && rec) { stopSpeechRecognition(); return; }
     rec = new SR(); rec.lang = navigator.language || "en-US"; rec.interimResults = true;
     const baseText = promptEl.value.trim();
-    rec.onstart = () => { listening = true; emitMicState(true); statusEl.textContent = "Listening..."; };
+    rec.onstart = () => { listening = true; micBtn.classList.add("listening"); micBtn.setAttribute("aria-pressed", "true"); statusEl.textContent = "Listening..."; };
     rec.onresult = (ev) => { let out = ""; for (let i = 0; i < ev.results.length; i++) out += ev.results[i][0].transcript; promptEl.value = baseText ? `${baseText} ${out.trim()}` : out.trim(); autoResizeTextarea(); };
     rec.onerror = () => { statusEl.textContent = "Voice input error."; };
     rec.onend = () => { const was = statusEl.textContent === "Listening..."; stopSpeechRecognition(); if (was) statusEl.textContent = ""; };
