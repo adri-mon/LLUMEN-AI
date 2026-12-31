@@ -49,7 +49,7 @@ POLLINATIONS_IMAGE_BASE_URL = os.environ.get(
 ).strip().rstrip("/")
 POLLINATIONS_API_KEY = os.environ.get("POLLINATIONS_API_KEY", "").strip()
 
-USER_AGENT = "LLUMEN-AI/1.5 (https://adri-mon.github.io/LLUMEN-AI/)"
+USER_AGENT = "LLUMEN-AI/1.6 (https://adri-mon.github.io/LLUMEN-AI/)"
 
 IMAGE_GEN_PATTERNS = (
     r"\b(?:generate|draw|paint|create|make|render|sketch|illustrate)\b.*\b(?:image|picture|photo|illustration|drawing|art|wallpaper|portrait|poster|logo|scene)\b",
@@ -123,7 +123,7 @@ ALLOWED_IMAGE_PREFIXES = (
     "data:image/gif;base64,",
 )
 
-app = FastAPI(title="LLUMEN AI Backend", version="1.6.0")
+app = FastAPI(title="LLUMEN AI Backend", version="1.6.1")
 
 allowed_origins = [
     o.strip().rstrip("/")
@@ -256,7 +256,7 @@ def build_pollinations_image_result(prompt_text: str) -> dict[str, Any]:
     if POLLINATIONS_API_KEY:
         params["key"] = POLLINATIONS_API_KEY
     image_url = f"{POLLINATIONS_IMAGE_BASE_URL}/{encoded}?{urllib.parse.urlencode(params)}"
-    reply_text = f'Generated for **"{clean_prompt}"**.\n\n![{clean_prompt}]({image_url})'
+    reply_text = f'Generated for **"{clean_prompt}"**.'
     return {
         "reply": reply_text,
         "image_url": image_url,
