@@ -1724,3 +1724,222 @@ html.keyboard-open .deck textarea {
     animation: none !important;
   }
 }
+/* =========================================================
+   Profile Anchor (Mobile Top-Right / Desktop Bottom-Left)
+   ========================================================= */
+.action-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-anchor {
+  position: relative;
+  z-index: 35;
+}
+
+.profile-avatar-btn {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.profile-avatar-initials {
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.profile-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 280px;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  border-radius: 18px;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-popover-bg);
+  backdrop-filter: blur(30px) saturate(220%);
+  -webkit-backdrop-filter: blur(30px) saturate(220%);
+  box-shadow: var(--lg-shadow-hover);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.profile-popover[hidden] {
+  display: none;
+}
+
+.profile-current {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.profile-pop-avatar,
+.profile-account-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 700;
+  border: 1px solid var(--lg-border);
+  background: var(--lg-bg);
+}
+
+.profile-account-avatar {
+  width: 26px;
+  height: 26px;
+  font-size: 0.66rem;
+}
+
+.profile-current-meta {
+  min-width: 0;
+}
+
+.profile-pop-name {
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profile-pop-email {
+  font-size: 0.76rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.profile-accounts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.profile-account-row {
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.profile-account-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-form-row {
+  display: flex;
+  gap: 6px;
+}
+
+.profile-form-row[hidden] {
+  display: none;
+}
+
+.profile-form-row input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.82rem;
+}
+
+.profile-mini-btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.profile-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Desktop: Profile anchored at bottom-left of chat shell */
+@media (min-width: 641px) {
+  .shell .profile-anchor {
+    position: fixed;
+    left: max(18px, env(safe-area-inset-left, 0px));
+    bottom: max(18px, env(safe-area-inset-bottom, 0px));
+    z-index: 45;
+  }
+
+  .shell .profile-popover {
+    top: auto;
+    right: auto;
+    bottom: calc(100% + 10px);
+    left: 0;
+  }
+}
+
+/* =========================================================
+   Incognito Mode Surfaces & Spy Watermark
+   ========================================================= */
+.shell.is-incognito,
+.shell.is-incognito .composer-dock {
+  background: #e6e7ea;
+}
+
+html.dark-mode .shell.is-incognito,
+html.dark-mode .shell.is-incognito .composer-dock {
+  background: #16171a;
+}
+
+.incognito-watermark {
+  display: none;
+  position: absolute;
+  inset: 0;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 1;
+  color: #d3d5da;
+}
+
+html.dark-mode .incognito-watermark {
+  color: #24262b;
+}
+
+.shell.is-incognito .incognito-watermark {
+  display: flex;
+}
+
+.incognito-watermark svg {
+  width: min(260px, 52vw);
+  height: auto;
+  opacity: 0.9;
+}
+
+.shell.is-incognito .messages {
+  z-index: 3;
+}
