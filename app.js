@@ -3,6 +3,7 @@ import { isSafeImageSrc, sanitizeMarkdown } from "./markdown.js";
 const BACKEND_URL = "https://llumen-ai.onrender.com";
 const SESSION_CHATS_KEY = "llumen_tab_chats_v1";
 const THEME_STORAGE_KEY = "llumen_theme";
+const PROFILE_STORAGE_KEY = "llumen_profile_state_v1";
 const MAX_STORED_CHATS = 20;
 const MAX_HISTORY_TURNS = 24;
 const MAX_MESSAGE_CHARS = 8000;
@@ -43,6 +44,8 @@ const carouselTagEl = document.getElementById("carousel-tag");
 const carouselTitleEl = document.getElementById("carousel-title");
 const carouselCopyEl = document.getElementById("carousel-copy");
 const backToIntroBtn = document.getElementById("back-to-intro-btn");
+const incognitoBtn = document.getElementById("incognito-toggle-btn");
+const incognitoStateEl = document.getElementById("incognito-state");
 const exportBtn = document.getElementById("export-btn");
 const exportSubmenuEl = document.getElementById("export-submenu");
 const exportPdfBtn = document.getElementById("export-pdf-btn");
@@ -66,12 +69,71 @@ const fileInputEl = document.getElementById("file-input");
 const statusEl = document.getElementById("status");
 const micBtn = document.getElementById("mic-btn");
 
+/* Profile UI refs */
+const profileAnchorEl = document.querySelector(".profile-anchor");
+const profileTriggerBtn = document.getElementById("profile-trigger-btn");
+const profilePopoverEl = document.getElementById("profile-popover");
+const profileAvatarInitialsEl = document.getElementById("profile-avatar-initials");
+const profilePopAvatarEl = document.getElementById("profile-pop-avatar");
+const profilePopNameEl = document.getElementById("profile-pop-name");
+const profilePopEmailEl = document.getElementById("profile-pop-email");
+const profileAccountsListEl = document.getElementById("profile-accounts-list");
+const profileAddFormEl = document.getElementById("profile-add-form");
+const profileEmailInputEl = document.getElementById("profile-email-input");
+const profileEmailSubmitEl = document.getElementById("profile-email-submit");
+const profileAddBtn = document.getElementById("profile-add-btn");
+const profileAuthBtn = document.getElementById("profile-auth-btn");
+const profileAuthLabelEl = document.getElementById("profile-auth-label");
+
+const DEFAULT_PROFILE_STATE = {
+  signedIn: true,
+  activeEmail: "adrishmon312@gmail.com",
+  accounts: [
+    { name: "Adrish Mondal", email: "adrishmon312@gmail.com" },
+  ],
+};
+
+const loadProfileState = () => {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(PROFILE_STORAGE_KEY) || "null");
+    if (!raw || !Array.isArray(raw.accounts)) return { ...DEFAULT_PROFILE_STATE, accounts: [...DEFAULT_PROFILE_STATE.accounts] };
+    const accounts = raw.accounts
+      .filter((a) => a && typeof a.email === "string" && a.email.includes("@"))
+      .slice(0, 6)
+      .map((a) => ({
+        name: typeof a.name === "string" && a.name.trim() ? a.name.trim().slice(0, 48) : a.email.split("@")[0],
+        email: a.email.trim().toLowerCase().slice(0, 120),
+      }));
+    if (!accounts.length) return { ...DEFAULT_PROFILE_STATE, accounts: [...DEFAULT_PROFILE_STATE.accounts] };
+    const activeEmail = typeof raw.activeEmail === "string" && accounts.some((a) => a.email === raw.activeEmail.toLowerCase())
+      ? raw.activeEmail.toLowerCase()
+      : accounts[0].email;
+    return { signedIn: Boolean(raw.signedIn), activeEmail, accounts };
+  } catch (_) {
+    return { ...DEFAULT_PROFILE_STATE, accounts: [...DEFAULT_PROFILE_STATE.accounts] };
+  }
+};
+
+const saveProfileState = (profile) => {
+  try { sessionStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile)); } catch (_) {}
+};
+
+const initialsFromEmail = (email, name = "") => {
+  const src = (name || email || "U").trim();
+  const parts = src.split(/[\s._-]+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return src.slice(0, 2).toUpperCase() || "U";
+};
+
 const state = {
   activeChatId: `chat_${Date.now()}`,
   activeRequestChatId: null,
   activePendingRow: null,
   chats: [],
   history: [],
+  incognito: false,
+  profile: loadProfileState(),
+  profileAddMode: "add",
   documentContext: "",
   pdfAttached: false,
   pdfName: "",
@@ -209,7 +271,7 @@ const showView = (viewName) => {
   if (chatShellEl) chatShellEl.hidden = !isChat;
   if (isChat) {
     if (webglStopFn) webglStopFn();
-    destroyIntroMap(); setMenuOpen(false); autoResizeTextarea();
+    destroyIntroMap(); setMenuOpen(false); setProfileOpen(false); autoResizeTextarea();
     messagesEl.scrollTop = messagesEl.scrollHeight;
     setTimeout(refreshAllMaps, 80); promptEl?.focus({ preventScroll: true });
   } else {
@@ -304,6 +366,7 @@ const loadSessionChats = () => {
 const stripImagesFromChats = (list) => list.map((chat) => ({ ...chat, history: chat.history.map(({ imageDataUrl, ...rest }) => rest) }));
 
 const saveSessionChats = () => {
+  if (state.incognito) return;
   try {
     let list = state.chats.slice(0, MAX_STORED_CHATS), stripped = false;
     while (list.length > 0) {
@@ -318,6 +381,7 @@ const saveSessionChats = () => {
 };
 
 const syncCurrentChatToSession = () => {
+  if (state.incognito) return;
   const snapshot = state.history.map((m) => sanitizeHistoryEntry(m, { persistSafe: true })).filter(Boolean);
   if (!snapshot.length) { state.chats = state.chats.filter((c) => c.id !== state.activeChatId); saveSessionChats(); renderHistoryList(); return; }
   const idx = state.chats.findIndex((c) => c.id === state.activeChatId);
@@ -342,8 +406,79 @@ const setMenuOpen = (open) => {
   menuToggle.setAttribute("aria-expanded", String(open));
 };
 
+const setProfileOpen = (open) => {
+  if (!profilePopoverEl || !profileTriggerBtn) return;
+  profilePopoverEl.hidden = !open;
+  profileTriggerBtn.setAttribute("aria-expanded", String(open));
+  if (!open && profileAddFormEl) profileAddFormEl.hidden = true;
+};
+
+const renderProfileUI = () => {
+  const { signedIn, activeEmail, accounts } = state.profile;
+  const activeAccount = accounts.find((a) => a.email === activeEmail) || accounts[0] || { name: "Guest", email: "" };
+  const initials = signedIn ? initialsFromEmail(activeAccount.email, activeAccount.name) : "IN";
+
+  if (profileAvatarInitialsEl) profileAvatarInitialsEl.textContent = initials;
+  if (profilePopAvatarEl) profilePopAvatarEl.textContent = initials;
+  if (profilePopNameEl) profilePopNameEl.textContent = signedIn ? activeAccount.name : "Signed out";
+  if (profilePopEmailEl) profilePopEmailEl.textContent = signedIn ? activeAccount.email : "Tap Sign in to link email";
+  if (profileAuthLabelEl) profileAuthLabelEl.textContent = signedIn ? "Sign out" : "Sign in";
+
+  if (profileAccountsListEl) {
+    profileAccountsListEl.replaceChildren();
+    const otherAccounts = signedIn ? accounts.filter((a) => a.email !== activeAccount.email) : accounts;
+    for (const acc of otherAccounts) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "profile-account-row";
+      const av = document.createElement("span");
+      av.className = "profile-account-avatar";
+      av.textContent = initialsFromEmail(acc.email, acc.name);
+      const em = document.createElement("span");
+      em.className = "profile-account-email";
+      em.textContent = acc.email;
+      btn.append(av, em);
+      btn.addEventListener("click", () => {
+        state.profile.signedIn = true;
+        state.profile.activeEmail = acc.email;
+        saveProfileState(state.profile);
+        renderProfileUI();
+        statusEl.textContent = `Switched to ${acc.email}`;
+      });
+      profileAccountsListEl.appendChild(btn);
+    }
+  }
+};
+
+const setIncognitoMode = (enabled) => {
+  state.incognito = Boolean(enabled);
+  htmlEl.classList.toggle("incognito-mode", state.incognito);
+  chatShellEl?.classList.toggle("is-incognito", state.incognito);
+  incognitoBtn?.setAttribute("aria-pressed", String(state.incognito));
+  if (incognitoStateEl) incognitoStateEl.textContent = state.incognito ? "ON" : "OFF";
+
+  if (state.activeAbort) state.activeAbort.abort();
+  stopSpeechRecognition();
+  state.activeRequestChatId = state.activePendingRow = state.lastFailedSubmission = null;
+  state.activeChatId = `chat_${Date.now()}`;
+  state.history = [];
+  clearAttachmentsState();
+  renderMessages();
+  renderHistoryList();
+  statusEl.textContent = state.incognito
+    ? "Incognito chat active — local history is not saved."
+    : "Exited incognito chat.";
+};
+
 const renderHistoryList = () => {
   historyListEl.replaceChildren();
+  if (state.incognito) {
+    const e = document.createElement("div");
+    e.className = "history-empty";
+    e.textContent = "History paused in incognito.";
+    historyListEl.appendChild(e);
+    return;
+  }
   if (!state.chats.length) { const e = document.createElement("div"); e.className = "history-empty"; e.textContent = "No chats yet in this tab."; historyListEl.appendChild(e); return; }
   for (const chat of state.chats) {
     const row = document.createElement("div"); row.className = `history-row${chat.id === state.activeChatId ? " active" : ""}`;
@@ -651,6 +786,7 @@ document.querySelectorAll(".tab-btn").forEach((tab) => {
 });
 
 backToIntroBtn?.addEventListener("click", () => { setMenuOpen(false); showView("intro"); });
+incognitoBtn?.addEventListener("click", () => { setMenuOpen(false); setIncognitoMode(!state.incognito); });
 exportBtn?.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); setExportSubmenuOpen(exportSubmenuEl?.hidden ?? false); });
 
 exportTxtBtn?.addEventListener("click", () => {
@@ -678,12 +814,70 @@ exportPdfBtn?.addEventListener("click", () => {
   window.addEventListener("afterprint", cleanup); window.print(); setTimeout(cleanup, 1500);
 });
 
+/* Profile popover handlers */
+profileTriggerBtn?.addEventListener("click", (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  setMenuOpen(false);
+  setProfileOpen(profilePopoverEl?.hidden ?? true);
+});
+
+profileAddBtn?.addEventListener("click", () => {
+  state.profileAddMode = "add";
+  if (profileAddFormEl) {
+    profileAddFormEl.hidden = false;
+    profileEmailInputEl?.focus();
+  }
+});
+
+profileAuthBtn?.addEventListener("click", () => {
+  if (state.profile.signedIn) {
+    state.profile.signedIn = false;
+    saveProfileState(state.profile);
+    renderProfileUI();
+    statusEl.textContent = "Signed out.";
+  } else {
+    state.profileAddMode = "signin";
+    if (profileAddFormEl) {
+      profileAddFormEl.hidden = false;
+      profileEmailInputEl?.focus();
+    }
+  }
+});
+
+const submitProfileEmail = () => {
+  const email = (profileEmailInputEl?.value || "").trim().toLowerCase();
+  if (!email || !email.includes("@")) {
+    statusEl.textContent = "Enter a valid email address.";
+    return;
+  }
+  const name = email.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const exists = state.profile.accounts.some((a) => a.email === email);
+  if (!exists) state.profile.accounts.push({ name, email });
+  state.profile.activeEmail = email;
+  state.profile.signedIn = true;
+  saveProfileState(state.profile);
+  if (profileEmailInputEl) profileEmailInputEl.value = "";
+  if (profileAddFormEl) profileAddFormEl.hidden = true;
+  renderProfileUI();
+  statusEl.textContent = state.profileAddMode === "signin" ? `Signed in as ${email}` : `Added ${email}`;
+};
+
+profileEmailSubmitEl?.addEventListener("click", submitProfileEmail);
+profileEmailInputEl?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); submitProfileEmail(); }
+});
+
 if (menuToggle && menuPopover) {
   setMenuOpen(!menuPopover.hidden);
-  menuToggle.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); setMenuOpen(menuPopover.hidden || menuPopover.style.display === "none"); });
+  menuToggle.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); setProfileOpen(false); setMenuOpen(menuPopover.hidden || menuPopover.style.display === "none"); });
 }
-document.addEventListener("click", (e) => { if (e.target instanceof Node && !menuWrap?.contains(e.target) && !menuPopover?.contains(e.target)) setMenuOpen(false); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenuOpen(false); });
+document.addEventListener("click", (e) => {
+  if (!(e.target instanceof Node)) return;
+  if (!menuWrap?.contains(e.target) && !menuPopover?.contains(e.target)) setMenuOpen(false);
+  if (!profileAnchorEl?.contains(e.target) && !profilePopoverEl?.contains(e.target)) setProfileOpen(false);
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { setMenuOpen(false); setProfileOpen(false); } });
 window.addEventListener("beforeunload", () => { if (state.activeAbort) state.activeAbort.abort(); stopSpeechRecognition(); destroyActiveMaps(); destroyIntroMap(); revealObserver?.disconnect(); webglStopFn?.(); });
 
 try { setTheme(localStorage.getItem(THEME_STORAGE_KEY) === "dark"); } catch (_) { setTheme(false); }
@@ -803,7 +997,9 @@ formEl.addEventListener("submit", async (e) => {
       });
       pending.finish(finalDisplay, responseLocation, responseSources, responseMeta, assistantIndex, responseImageUrl);
       syncCurrentChatToSession();
-      statusEl.textContent = (state.pdfAttached || state.documentContext) ? "PDF context active." : "";
+      statusEl.textContent = state.incognito
+        ? "Incognito chat — not saved."
+        : ((state.pdfAttached || state.documentContext) ? "PDF context active." : "");
     }
   } catch (err) {
     if (state.activeRequestChatId === requestChatId) {
@@ -844,4 +1040,5 @@ if (state.chats.length > 0) {
   state.history = (state.chats[0].history || []).map((m) => sanitizeHistoryEntry(m, { persistSafe: false })).filter(Boolean);
   renderMessages(); showView("chat");
 } else { showView("intro"); wakeBackend(); }
+renderProfileUI();
 assertMarkdownDeps(); renderHistoryList(); autoResizeTextarea(); syncSendButtonState(); syncShareVisibility();
